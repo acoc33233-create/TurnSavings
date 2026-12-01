@@ -252,6 +252,52 @@ app.post('/api/lobbies/:id/pay', authMw, wrap(async (req, res) => {
   must(await db.from('payment_requests').insert({ id: r.id, user_id: req.user.id, lobby_id: l.id }));
   res.json({ sessionId: r.id, checkoutUrl: r.url });
 }));
+// ---------- no-login turn payment links (QR) ----------
+// The QR is generated inside the payer's own logged-in session, so the token names exactly who is paying, which lobby and which turn.
+const PAY_SECRET = process.env.PAY_LINK_SECRET || crypto.createHash('sha256').update('pay-link:' + SUPABASE_SERVICE_ROLE_KEY).digest('hex');
+const sigOf = (body) => crypto.createHmac('sha256', PAY_SECRET).update(body).digest('base64url');
+const signPay = (lobbyId, round, uid) => { const body = `${lobbyId}.${round}.${uid}.${Date.now() + 30 * 6e4}`; return `${Buffer.from(body).toString('base64url')}.${sigOf(body)}`; };
+const readPay = (token) => {
+  const [b, sig] = String(token || '').split('.');
+  if (!b || !sig) throw httpErr(400, 'This payment link is not valid.');
+  const body = Buffer.from(b, 'base64url').toString();
+  const want = Buffer.from(sigOf(body)), got = Buffer.from(sig);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) throw httpErr(400, 'This payment link is not valid.');
+  const [lobbyId, round, uid, exp] = body.split('.');
+  if (Date.now() > +exp) throw httpErr(410, 'This payment link has expired. Open a fresh QR from your lobby page.');
+  return { lobbyId, round: +round, uid };
+};
+const checkTurn = (l, uid) => {
+  if (!l || !l.memberIds.includes(uid)) throw httpErr(404, "You're not in this lobby.");
+  if (!l.started || l.status !== 'open') throw httpErr(400, 'Payments open once the match has started.');
+  if (l.receiverId === uid) throw httpErr(400, "It's your turn to receive, so there's nothing to pay.");
+};
+// logged-in member asks for their personal link for the current turn
+app.post('/api/lobbies/:id/pay-link', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  checkTurn(l, req.user.id);
+  if (l.paidIds.includes(req.user.id)) throw httpErr(400, 'You already paid this turn.');
+  res.json({ token: signPay(l.id, l.round, req.user.id) });
+}));
+// public: what the scanned page shows
+app.get('/api/pay-link', wrap(async (req, res) => {
+  const { lobbyId, round, uid } = readPay(req.query.t);
+  const l = await getLobby(lobbyId);
+  checkTurn(l, uid);
+  if (l.round !== round) throw httpErr(409, 'This QR code is for a different turn. Open the current one from your lobby page.');
+  res.json({ lobbyName: l.name, lobbyId: l.id, payment: l.payment, round, receiver: l.order[round]?.name, payer: l.members[l.memberIds.indexOf(uid)], alreadyPaid: l.paidIds.includes(uid) });
+}));
+// public: the payer pressed Yes
+app.post('/api/pay-link', wrap(async (req, res) => {
+  const { lobbyId, round, uid } = readPay(req.body.t);
+  const l = await getLobby(lobbyId);
+  checkTurn(l, uid);
+  if (l.round !== round) throw httpErr(409, 'This QR code is for a different turn. Open the current one from your lobby page.');
+  must(await db.from('contributions').upsert({ lobby_id: l.id, round, payer_id: uid }, { onConflict: 'lobby_id,round,payer_id', ignoreDuplicates: true }));
+  const profile = must(await db.from('profiles').select('id,email').eq('id', uid).maybeSingle());
+  await audit({ user: profile }, 'lobby.paid', 'lobby', l.id, { round: round + 1, to: l.order[round]?.name });
+  res.json({ ok: true });
+}));
 // The page polls this; the deposit is only recorded after HitPay reports the payment as completed.
 app.post('/api/payments/:id/verify', authMw, wrap(async (req, res) => {
   const p = must(await db.from('payment_requests').select('*').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle());

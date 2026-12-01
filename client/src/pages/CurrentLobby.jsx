@@ -206,6 +206,11 @@ function Recap({ lobby, me, onGone }) {
 function Active({ lobby, me, setLobby, recap, onGone, reload }){
   const [dlg, setDlg] = useState(null);           // audit | pay
   const [err, setErr] = useState('');
+    const [link, setLink] = useState(''), [payErr, setPayErr] = useState('');
+      useEffect(() => {
+    if (dlg !== 'pay') { setLink(''); setPayErr(''); return; }
+    api(`/lobbies/${lobby.id}/pay-link`, { method: 'POST' }).then((d) => setLink(d.token)).catch((e) => setPayErr(e.message));
+  }, [dlg, lobby.id]);
   const finished = lobby.status === 'finished';
   const n = lobby.members.length, owed = n - 1;
   const mineRow = lobby.order.find((o) => o.userId === me.id);
@@ -258,12 +263,15 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
       </div>
 
       {dlg === 'audit' && <AuditModal lobbyId={lobby.id} onClose={() => setDlg(null)} />}
-            {dlg === 'pay' && receiver && (
+                {dlg === 'pay' && receiver && (
         <Shell title={`Pay ${receiver.name}`} onClose={() => setDlg(null)}>
           <div className="flex flex-col items-center gap-3 text-center">
-            <Qr value={`${window.location.origin}${import.meta.env.BASE_URL}pay/${lobby.id}/${lobby.round}`} size={220} />
+            {link
+              ? <Qr value={`${window.location.origin}${import.meta.env.BASE_URL}pay?t=${link}`} size={220} />
+              : <div className="flex h-[236px] w-[236px] items-center justify-center bg-black/5 p-4 text-sm">{payErr || 'Preparing…'}</div>}
             <p className="text-2xl font-semibold">Turn #{lobby.round + 1} · {peso(lobby.payment)}</p>
-            <p className="text-sm">Scan this QR, then press “Yes” on the page that opens. It will show here automatically.</p></div>
+            <p className="text-sm">Scan this QR with your phone and press “Yes”. No login needed. It will show here automatically.</p>
+            {link && <a href={`${import.meta.env.BASE_URL}pay?t=${link}`} target="_blank" rel="noreferrer" className="text-sm underline">Or open it on this device</a>}</div>
           <div className="mt-6 flex justify-end gap-3"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Close</button></div>
         </Shell>)}
       {recap && finished && <Recap lobby={lobby} me={me} onGone={onGone} />}

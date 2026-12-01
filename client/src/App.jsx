@@ -56,7 +56,7 @@ export default function App() {
       <Route path="/admin/audit" element={page(<AuditLog />, { role: 'admin' })} />
       <Route path="/admin/new" element={page(<AddAdmin />, { role: 'admin' })} />
       <Route path="*" element={<Navigate to="/" replace />} />
-            <Route path="/pay/:id/:round" element={page(<PayTurn />, { role: 'user' })} />
+                  <Route path="/pay" element={<PayTurn />} />
     </Routes>
   );
 }
