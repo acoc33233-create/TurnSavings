@@ -39,9 +39,8 @@ export function EditLobbyModal({ lobby, onClose, onSaved, creator = false }) {
   );
 }
 
-export function DeleteLobbyModal({ lobby, onClose, onDeleted, creator = false }) {
-  const [err, setErr] = useState('');
-  const del = async () => { try { await api(creator ? `/lobbies/${lobby.id}` : `/admin/lobbies/${lobby.id}`, { method: 'DELETE' }); onDeleted(); } catch (x) { setErr(x.message); } };
+export function DeleteLobbyModal({ lobby, onClose, onDeleted, onStart, creator = false }) {const [err, setErr] = useState('');
+  const del = async () => { onStart?.(); try { await api(creator ? `/lobbies/${lobby.id}` : `/admin/lobbies/${lobby.id}`, { method: 'DELETE' }); onDeleted(); } catch (x) { setErr(x.message); } };
   return (
     <Shell title="Delete lobby?" onClose={onClose}>
       <p>This permanently deletes <b>{lobby.name}</b> (#{lobby.id}) and removes its {lobby.members.length} member{lobby.members.length === 1 ? '' : 's'}. This can't be undone.</p>

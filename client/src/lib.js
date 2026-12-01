@@ -33,4 +33,4 @@ export const todayLocal = () => new Date(Date.now() - new Date().getTimezoneOffs
 // tells the bottom bar to re-check whether the user is in a lobby
 export const notifyLobbyChanged = () => window.dispatchEvent(new Event('lobby-changed'));
 // shows the "can't do that" prompt rendered by Layout
-export const showNotice = (msg) => window.dispatchEvent(new CustomEvent('notice', { detail: msg }));
+export const showNotice = (msg, ok = false) => window.dispatchEvent(new CustomEvent('notice', { detail: { msg, ok } }));

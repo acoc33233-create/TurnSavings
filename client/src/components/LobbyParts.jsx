@@ -111,14 +111,14 @@ export function DepositModal({ lobby, onClose, onPaid }) {
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl overflow-hidden rounded-[2rem] border-2 border-brand bg-ink text-white">
         <div className="flex flex-wrap items-center gap-8 p-8">
           {s.status === 'waiting' ? <Qr value={s.checkoutUrl} /> : <div className="flex h-[216px] w-[216px] items-center justify-center bg-white/10">{s.status === 'loading' ? 'Preparing…' : '—'}</div>}
-          <div className="min-w-[16rem] flex-1"><h4 className="text-4xl">DEPOSIT PAYMENT: P {lobby.payment.toLocaleString()}</h4>
+                    <div className="min-w-[16rem] flex-1"><h4 className="text-4xl">DEPOSIT PAYMENT:<br />P {lobby.payment.toLocaleString()}</h4>
             <p className="mt-3 text-sm">This is done to avoid members from running away after their payment. The deposit will be refunded by the website after all members have their turn.</p>
-            {s.status === 'waiting' && <>
-              <p className="mt-4 text-sm text-mist">Scan the QR to open the HitPay sandbox checkout and complete the test payment. This window updates automatically.</p>
-              <a href={s.checkoutUrl} target="_blank" rel="noreferrer" style={{ background: accentOf(lobby) }} className="mt-4 inline-block rounded-full px-8 py-3 text-lg text-white">Open payment page</a>
-              <p className="mt-3 animate-pulse text-sm">Waiting for payment…</p></>}
+            {s.status === 'waiting' && <p className="mt-4 text-sm text-mist">Scan the QR to open the HitPay sandbox checkout and complete the test payment. This window updates automatically.</p>}
             {s.status === 'error' && <p role="alert" className="mt-4 rounded-xl bg-red-900/60 p-3 text-sm">{s.message}</p>}
-            <button onClick={onClose} className="mt-5 block rounded-full border-2 border-white/50 px-6 py-1.5 text-sm">Close</button>
+            <div className="mt-4 flex items-center gap-3">
+<a href={s.checkoutUrl} onClick={(e) => { e.preventDefault(); window.open(s.checkoutUrl, '_blank'); }} style={{ background: accentOf(lobby) }} className="inline-block rounded-full border-2 border-transparent px-8 py-3 text-lg text-white">Open payment page</a>              <button onClick={onClose} className="rounded-full border-2 border-white/50 px-8 py-3 text-lg text-white">Close</button>
+            </div>
+            {s.status === 'waiting' && <p className="mt-3 animate-pulse text-sm">Waiting for payment…</p>}
           </div></div>
       </div></div>
   );

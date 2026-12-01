@@ -23,9 +23,12 @@ const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const fmt = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
 const shuffle = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [r[i], r[j]] = [r[j], r[i]]; } return r; };   // Fisher-Yates, crypto-grade randomness
-const audit = async (req, action, targetType, targetId, details = null) =>
-  { await db.from('audit_logs').insert({ actor_id: req.user.id, actor_email: req.user.email, action, target_type: targetType, target_id: String(targetId ?? ''), details }); };
-
+const audit = async (req, action, targetType, targetId, details = null) => {
+  try {
+    const { error } = await db.from('audit_logs').insert({ actor_id: req.user.id, actor_email: req.user.email, action, target_type: targetType, target_id: String(targetId ?? ''), details });
+    if (error) console.error('audit failed:', error.message);
+  } catch (e) { console.error('audit failed:', e.message); }
+};
 // ---------- auth (Supabase JWT from the browser) ----------
 const auth = wrap(async (req, res, next) => {
   const token = (req.headers.authorization || '').replace('Bearer ', '');
@@ -208,7 +211,7 @@ app.post('/api/lobbies', authMw, wrap(async (req, res) => {
   if (!row) throw httpErr(500, 'Could not create the lobby. Try again.');
   if (!isAdmin) must(await db.from('lobby_members').insert({ lobby_id: row.id, user_id: req.user.id }));   // admins manage lobbies, they don't join them
   await audit(req, 'lobby.create', 'lobby', row.id, { name: b.name });
-  res.status(201).json(await getLobby(row.id));
+    res.status(201).json(await getLobby(row.id).catch(() => ({ id: row.id })));
 }));
 
 // ---------- HitPay (sandbox) ----------

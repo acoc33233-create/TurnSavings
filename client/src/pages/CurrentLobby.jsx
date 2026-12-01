@@ -52,7 +52,7 @@ function Banner({ lobby, onAudit, onEdit }) {
       </div>
       <div className="flex flex-col text-lg">
         <div className="flex justify-end gap-5 font-hand text-base">
-          {(waiting || lobby.depositing) && lobby.locked && <span className="rounded-full bg-black/25 px-3 py-0.5 text-sm">{lobby.depositing ? '💰 Collecting deposits' : '🔒 Locked'}</span>}
+          {(waiting || lobby.depositing) && lobby.locked && <span className="rounded-full bg-black/25 px-3 py-0.5 text-sm">{lobby.depositing ? ' Collecting deposits' : 'Locked'}</span>}
           <button onClick={onAudit} className="hover:underline">Audit Log</button>
           {onEdit && <button onClick={onEdit} className="hover:underline">Edit room ✎</button>}
         </div>
@@ -110,8 +110,8 @@ function Waiting({ lobby, me, setLobby, onGone, reload }) {
 
       {dlg === 'audit' && <AuditModal lobbyId={lobby.id} onClose={() => setDlg(null)} />}
       {dlg === 'edit' && <EditLobbyModal creator lobby={lobby} onClose={() => setDlg(null)} onSaved={() => { setDlg(null); reload(); }} />}
-      {dlg === 'delete' && <DeleteLobbyModal creator lobby={lobby} onClose={() => setDlg(null)} onDeleted={() => { onGone(); nav('/home'); }} />}
-      {dlg === 'start' && (
+{dlg === 'delete' && <DeleteLobbyModal creator lobby={lobby} onClose={() => setDlg(null)} onStart={onGone} onDeleted={() => { onGone(); nav('/home'); }} />}
+        {dlg === 'start' && (
         <ConfirmModal title="Start the match now?" confirmLabel="Start" onClose={() => setDlg(null)}
           onConfirm={async () => { setLobby(await api(`/lobbies/${lobby.id}/start`, { method: 'POST' })); setDlg(null); }}>
           <p>Every member, <b>including you</b>, will have <b>{lobby.depositHours} hours</b> to pay a deposit of {peso(lobby.payment)}. Members who don't pay in time are removed.</p>
@@ -147,9 +147,8 @@ function Deposit({ lobby, me, setLobby, reload }) {
             <p className="mt-2 text-sm">Deadline in <b><Countdown to={lobby.depositDeadline} onDone={reload} /></b></p>
           </div>
           <button onClick={() => setDlg('pay')} disabled={iPaid} className="mt-4 w-full rounded-[1.5rem] bg-deep/80 py-3 font-display text-2xl text-white hover:bg-deep disabled:cursor-default disabled:opacity-60">
-            {iPaid ? 'Deposit paid ✔' : `Pay deposit ${peso(lobby.payment)}`}</button>
+            {iPaid ? 'Deposit paid' : `Pay deposit ${peso(lobby.payment)}`}</button>
           {iPaid && <p className="mt-2 text-center text-sm">Waiting for the others. The match begins once everyone has paid or the time is up.</p>}
-          <ul className="mt-4 list-disc space-y-2 rounded-[2rem] border-2 border-brand bg-brand/20 py-5 pl-9 pr-6 text-sm">{RULES_DEPOSIT.map((r) => <li key={r}>{r}</li>)}</ul>
         </div>
         <div>
           <h2 className="rounded-2xl bg-deep/80 py-2 text-center font-display text-3xl text-white">Members:</h2>
@@ -163,8 +162,7 @@ function Deposit({ lobby, me, setLobby, reload }) {
         </div>
       </div>
       {dlg === 'audit' && <AuditModal lobbyId={lobby.id} onClose={() => setDlg(null)} />}
-      {dlg === 'pay' && <DepositModal lobby={lobby} onClose={() => { setDlg(null); reload(); }} onPaid={(l) => { if (l) setLobby(l); setDlg(null); reload(); }} />}
-    </div>
+      {dlg === 'pay' && <DepositModal lobby={lobby} onClose={() => { setDlg(null); reload(); }} onPaid={(l) => { if (l) { setLobby(l); showNotice('Payment successful! Your deposit has been received.', true); } setDlg(null); reload(); }} />}    </div>
   );
 }
 

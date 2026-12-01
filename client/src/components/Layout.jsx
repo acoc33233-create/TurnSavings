@@ -16,14 +16,14 @@ export const Avatar = ({ size = 'h-8 w-8', src }) => src
   );
 
 function Notice() {
-  const [msg, setMsg] = useState('');
-  useEffect(() => { const on = (e) => setMsg(e.detail); window.addEventListener('notice', on); return () => window.removeEventListener('notice', on); }, []);
-  if (!msg) return null;
+  const [n, setN] = useState(null);
+  useEffect(() => { const on = (e) => setN(e.detail); window.addEventListener('notice', on); return () => window.removeEventListener('notice', on); }, []);
+  if (!n) return null;
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/50 p-4" onClick={() => setMsg('')}>
-      <div role="alertdialog" aria-label={msg} onClick={(e) => e.stopPropagation()} className="glass max-w-sm rounded-[2rem] !bg-white/85 p-8 text-center">
-        <p className="text-5xl">🚫</p><p className="mt-3 text-xl text-deep">{msg}</p>
-        <button autoFocus onClick={() => setMsg('')} className="btn mt-5">OK</button></div>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/50 p-4" onClick={() => setN(null)}>
+      <div role="alertdialog" aria-label={n.msg} onClick={(e) => e.stopPropagation()} className="glass max-w-sm rounded-[2rem] !bg-white/85 p-8 text-center">
+        <p className="text-5xl">{n.ok ? 'SUCCESS' : 'FAIL'}</p><p className="mt-3 text-xl text-deep">{n.msg}</p>
+        <button autoFocus onClick={() => setN(null)} className="btn mt-5">OK</button></div>
     </div>
   );
 }
