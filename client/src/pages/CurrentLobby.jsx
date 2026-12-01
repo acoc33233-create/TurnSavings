@@ -133,6 +133,9 @@ function Waiting({ lobby, me, setLobby, onGone, reload }) {
 function Deposit({ lobby, me, setLobby, reload }) {
   const [dlg, setDlg] = useState(null);           // audit | pay
   const iPaid = lobby.depositPaidIds.includes(me.id);
+    // while the QR is open: refresh often, and close with a success prompt as soon as the payment shows up
+  useEffect(() => { if (dlg !== 'pay') return undefined; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [dlg, reload]);
+  useEffect(() => { if (dlg === 'pay' && iPaid) { setDlg(null); showNotice('Payment successful!', true); } }, [iPaid, dlg]);
   const paid = lobby.depositPaidIds.length, total = lobby.members.length;
   return (
     <div className="space-y-6">
@@ -200,7 +203,7 @@ function Recap({ lobby, me, onGone }) {
 }
 
 // ---------- after the match starts: progress ring, who to pay, order of payout ----------
-function Active({ lobby, me, setLobby, recap, onGone }) {
+function Active({ lobby, me, setLobby, recap, onGone, reload }){
   const [dlg, setDlg] = useState(null);           // audit | pay
   const [err, setErr] = useState('');
   const finished = lobby.status === 'finished';
@@ -211,9 +214,7 @@ function Active({ lobby, me, setLobby, recap, onGone }) {
   const iPaid = lobby.paidIds.includes(me.id);
   const nameOf = (id) => lobby.members[lobby.memberIds.indexOf(id)];
   const pct = (v) => `${Math.round(v * 100)}%`;
-  const pay = async () => {
-    try { setLobby(await api(`/lobbies/${lobby.id}/paid`, { method: 'POST' })); setDlg(null); setErr(''); } catch (e) { setErr(e.message); setDlg(null); }
-  };
+
   return (
     <div className="space-y-6">
       <Banner lobby={lobby} onAudit={() => setDlg('audit')} />
@@ -257,13 +258,13 @@ function Active({ lobby, me, setLobby, recap, onGone }) {
       </div>
 
       {dlg === 'audit' && <AuditModal lobbyId={lobby.id} onClose={() => setDlg(null)} />}
-      {dlg === 'pay' && receiver && (
+            {dlg === 'pay' && receiver && (
         <Shell title={`Pay ${receiver.name}`} onClose={() => setDlg(null)}>
           <div className="flex flex-col items-center gap-3 text-center">
-            <Qr value={`TurnSavings:${lobby.id}:turn${lobby.round + 1}:${receiver.name}`} size={220} />
+            <Qr value={`${window.location.origin}${import.meta.env.BASE_URL}pay/${lobby.id}/${lobby.round}`} size={220} />
             <p className="text-2xl font-semibold">Turn #{lobby.round + 1} · {peso(lobby.payment)}</p>
-            <p className="text-sm">Send your payment to {receiver.name}, then press “I paid” so they can see it.</p></div>
-          <div className="mt-6 flex justify-end gap-3"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Cancel</button><button onClick={pay} className="btn !py-2">I paid</button></div>
+            <p className="text-sm">Scan this QR, then press “Yes” on the page that opens. It will show here automatically.</p></div>
+          <div className="mt-6 flex justify-end gap-3"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Close</button></div>
         </Shell>)}
       {recap && finished && <Recap lobby={lobby} me={me} onGone={onGone} />}
     </div>
@@ -291,6 +292,6 @@ export default function CurrentLobby() {
   if (!lobby) return <p className="mt-20 text-center text-2xl">You haven't joined a lobby yet. <Link to="/home#lobbies" className="underline">Find one to join</Link>.</p>;
   if (lobby.depositing) return <Deposit lobby={lobby} me={me} setLobby={setLobby} reload={load} />;
   return lobby.started || lobby.status === 'finished'
-    ? <Active lobby={lobby} me={me} setLobby={setLobby} recap={recap} onGone={onGone} />
+    ? <Active lobby={lobby} me={me} setLobby={setLobby} recap={recap} onGone={onGone} reload={load} />
     : <Waiting lobby={lobby} me={me} setLobby={setLobby} onGone={onGone} reload={load} />;
 }

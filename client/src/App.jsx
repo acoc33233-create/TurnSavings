@@ -13,7 +13,7 @@ import Payment from './pages/Payment';
 import AdminHome from './pages/AdminHome';
 import AdminLobbies from './pages/AdminLobbies';
 import { AddAdmin, AuditLog, ManageLobbies, ManageUsers } from './pages/AdminPages';
-
+import PayTurn from './pages/PayTurn';
 function AccountError({ msg }) {
   return (
     <div className="page-bg flex items-center justify-center p-6"><div className="max-w-md rounded-[2rem] bg-white/80 p-10 text-center shadow-xl">
@@ -56,6 +56,7 @@ export default function App() {
       <Route path="/admin/audit" element={page(<AuditLog />, { role: 'admin' })} />
       <Route path="/admin/new" element={page(<AddAdmin />, { role: 'admin' })} />
       <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="/pay/:id/:round" element={page(<PayTurn />, { role: 'user' })} />
     </Routes>
   );
 }
