@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>TurnSavings</title>
+    <script>
+      // GitHub Pages 404 -> hand the path to index.html, which restores it (single-page-app fallback)
+      var base = '/TurnSavings/';
+      var path = location.pathname.slice(base.length);
+      location.replace(base + '?p=' + encodeURIComponent(path + location.search + location.hash));
+    </script>
+  </head>
+</html>
