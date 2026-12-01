@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { supabase } from '../supabase';
+import { useAuth } from '../auth';
+
+const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}login`; // must be in Supabase > Auth > URL Configuration > Redirect URLs
+const goHome = (p) => (p.role === 'admin' ? '/admin' : '/home');
 
 const Shell = ({ children, tall }) => (
   <div className={`min-h-screen bg-gradient-to-br from-mist via-brand/50 to-brand ${tall ? 'py-10' : 'flex items-center'}`}>{children}</div>
@@ -11,10 +15,21 @@ export function Login() {
   const nav = useNavigate();
   const [f, setF] = useState({ email: '', password: '' });
   const [err, setErr] = useState('');
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [info, setInfo] = useState('');
+  const { profile } = useAuth();
+  useEffect(() => { if (profile) nav(goHome(profile), { replace: true }); }, [profile, nav]);
   const submit = async (e) => {
-    e.preventDefault();
-    try { const { token } = await api('/auth/login', { method: 'POST', body: f }); localStorage.setItem('token', token); nav('/home'); }
-    catch (x) { setErr(x.message); }
+    e.preventDefault(); setErr(''); setInfo('');
+    const { error } = await supabase.auth.signInWithPassword({ email: f.email.trim(), password: f.password });
+    if (!error) return;
+    const notConfirmed = error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message);
+    setUnconfirmed(notConfirmed);
+    setErr(notConfirmed ? 'Please verify your email first. Check your inbox for the link.' : error.message);
+  };
+  const resend = async () => {
+    const { error } = await supabase.auth.resend({ type: 'signup', email: f.email.trim(), options: { emailRedirectTo: redirectTo } });
+    setErr(''); setInfo(error ? error.message : 'Verification email sent. Check your inbox.');
   };
   return (
     <div className="relative min-h-screen overflow-hidden bg-cover bg-center"
@@ -28,6 +43,8 @@ export function Login() {
           <input className="field !bg-white" type="email" placeholder="Email address" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
           <input className="field !bg-white" type="password" placeholder="Password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
           <Err msg={err} />
+          {unconfirmed && <button type="button" onClick={resend} className="w-full text-center text-sm text-white underline">Resend verification email</button>}
+          {info && <p role="status" className="rounded-xl bg-white/80 px-4 py-2 text-sm text-deep">{info}</p>}
           <button className="w-full rounded-full border-2 border-white bg-brand py-3 text-lg text-white hover:bg-deep">Log in</button>
           <Link to="/signup" className="block text-center text-lg text-white">Create account</Link>
         </div>
@@ -43,12 +60,33 @@ export function Signup() {
   const [f, setF] = useState(empty);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [sent, setSent] = useState('');
+  const [note, setNote] = useState('');
+  const { profile } = useAuth();
+  useEffect(() => { if (profile) nav(goHome(profile), { replace: true }); }, [profile, nav]);
   const submit = async (e) => {
-    e.preventDefault();
-    try { const { token } = await api('/auth/signup', { method: 'POST', body: f }); localStorage.setItem('token', token); nav('/home'); }
-    catch (x) { setErr(x.message); }
+    e.preventDefault(); setErr('');
+    if (!f.firstName || !f.lastName || !f.email || !f.password) return setErr('Fill in all required fields.');
+    if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
+    if (f.password !== f.confirmPassword) return setErr('Passwords do not match.');
+    const { data, error } = await supabase.auth.signUp({ email: f.email.trim(), password: f.password, options: { emailRedirectTo: redirectTo,
+      data: { first_name: f.firstName, last_name: f.lastName, gender: f.gender, birthdate: f.birthdate, address: f.address, city: f.city, phone: f.phone } } });
+    if (error) return setErr(error.message);
+    if (data.user && data.user.identities?.length === 0) return setErr('That email is already registered. Try logging in.');
+    if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
+  };
+  const resend = async () => {
+    const { error } = await supabase.auth.resend({ type: 'signup', email: sent, options: { emailRedirectTo: redirectTo } });
+    setNote(error ? error.message : 'Sent again. Check your inbox (and spam).');
   };
   const I = (k, ph, type = 'text') => <input className="field !border-gray-500 !bg-white" type={type} placeholder={ph} aria-label={ph} value={f[k]} onChange={set(k)} />;
+  if (sent) return (
+    <Shell tall><div className="mx-auto mt-16 max-w-md rounded-[3rem] bg-white p-10 text-center shadow-2xl">
+      <p className="text-6xl">📧</p><h2 className="mt-4 font-serif text-3xl font-bold text-brand">Check your email</h2>
+      <p className="mt-3">We sent a verification link to <b>{sent}</b>. Click it, then log in.</p>
+      <button onClick={resend} className="mt-5 text-brand underline">Resend email</button>
+      {note && <p role="status" className="mt-2 text-sm">{note}</p>}
+      <div><Link to="/login" className="btn mt-4 inline-block">Go to login</Link></div></div></Shell>);
   return (
     <Shell tall>
       <h1 className="text-center font-head text-6xl leading-[0.9] text-deep">Turn<br />Savings</h1>

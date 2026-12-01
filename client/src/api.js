@@ -1,10 +1,14 @@
-export const getToken = () => localStorage.getItem('token');
-export const logout = () => localStorage.removeItem('token');
+import { supabase } from './supabase';
+
+const API = import.meta.env.VITE_API_URL || '/api';
+export const logout = () => supabase.auth.signOut();
 export async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch('/api' + path, { method,
-    headers: { 'Content-Type': 'application/json', ...(getToken() && { Authorization: `Bearer ${getToken()}` }) },
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  const res = await fetch(API + path, { method,
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: body && JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-  return data;
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || 'Something went wrong.');
+  return json;
 }

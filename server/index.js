@@ -2,156 +2,427 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
+import { createClient } from '@supabase/supabase-js';
+
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY } = process.env;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) { console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server/.env'); process.exit(1); }
+const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173/TurnSavings';
 
 const app = express();
-app.use(cors());
+app.use(cors({ origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true }));
 app.use(express.json({ limit: '5mb' }));
 
-const hash = (p) => crypto.createHash('sha256').update(p).digest('hex'); // demo only: use bcrypt/argon2 in production
-const users = [{ id: 1, firstName: 'Ralph Peter', lastName: 'R. Yan', email: 'demo@turn.com', password: hash('demo1234'),
-  age: 18, gender: 'Male', birthdate: '2005-12-09', address: 'Tawiran Obando Bulacan', phone: '09XX XXX XXXX' },
-  // Second demo account with no lobby yet (for testing the "join or create" flow)
-  { id: 2, firstName: 'Maria', lastName: 'Santos', email: 'new@turn.com', password: hash('demo1234'),
-    age: 22, gender: 'Female', birthdate: '2004-03-15', address: 'Malolos Bulacan', phone: '09XX XXX XXXX' }];
-const tokens = new Map();
-const names = ['Jose Emil De Jesus', 'Sean Daiki Manalili', 'Rain Sydney Alberto', 'Lorenz Garcia', 'Roger Felix Lagasca IV', 'Karl Kevin Desposado'];
-const lobbies = [{ id: 'A2DC', name: 'MagandangView', creator: 'Ralph Peter R. Yan', payment: 1000, frequency: 'Monthly', max: 24,
-  isPublic: true, description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.', color: 'green', startDate: '2026-11-30',
-  members: ['Ralph Peter R. Yan', ...names], paid: 7, createdAt: Date.now() }];
-const extra = [['Barkada Ipon', 'Rain Sydney Alberto', 500, 'Weekly', 12, 'sky'], ['Kapitbahay Fund', 'Karl Kevin Desposado', 2000, 'Monthly', 10, 'navy'],
-  ['Opisina Savers', 'Lorenz Garcia', 1500, 'Bi-weekly', 15, 'green'], ['Pamilya Pot', 'Justine Gerard Anastacio', 3000, 'Monthly', 8, 'sky']];
-extra.forEach(([name, creator, payment, frequency, max, color], i) => lobbies.push({ id: crypto.randomBytes(2).toString('hex').toUpperCase(), name, creator, payment,
-  frequency, max, isPublic: true, description: 'Save together, one turn at a time.', color, startDate: '2026-12-15',
-  members: [creator, ...names.slice(0, 2 + i)], paid: 0, createdAt: Date.now() - (i + 1) * 864e5 }));
-const fullName = (u) => `${u.firstName} ${u.lastName}`.trim();
-const stepDays = { Weekly: 7, 'Bi-weekly': 14, Monthly: 30 };
+// ---------- helpers ----------
+const httpErr = (status, message) => Object.assign(new Error(message), { status });
+const must = ({ data, error }) => { if (error) throw httpErr(500, error.message); return data; };
+const wrap = (fn) => (req, res, next) => fn(req, res, next).catch((e) => res.status(e.status || 500).json({ error: e.message }));
+const nameOf = (p) => (p ? `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.email || '' : '');
+const FREQ = { Weekly: 7, 'Bi-weekly': 14, Monthly: 30 };
+const iso = (t) => new Date(t).toISOString().slice(0, 10);
+const fmt = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
+const shuffle = (a) => { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [r[i], r[j]] = [r[j], r[i]]; } return r; };   // Fisher-Yates, crypto-grade randomness
+const audit = async (req, action, targetType, targetId, details = null) =>
+  { await db.from('audit_logs').insert({ actor_id: req.user.id, actor_email: req.user.email, action, target_type: targetType, target_id: String(targetId ?? ''), details }); };
 
-// Colors for the sample rooms. New rooms save their own background + accent.
-const P = {
-  green: { background: 'linear-gradient(90deg,#8ED29B,#3E9B50 55%,#137D24)', accent: '#2E8B3E' },
-  sky: { background: 'linear-gradient(180deg,#A9CDE0,#4FB0DE 60%,#00B1FF)', accent: '#1F8FC4' },
-  navy: { background: 'linear-gradient(135deg,#0B2A5B,#1B3F8A)', accent: '#1B3F8A' },
+// ---------- auth (Supabase JWT from the browser) ----------
+const auth = wrap(async (req, res, next) => {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  if (!token) throw httpErr(401, 'Please log in.');
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) throw httpErr(401, 'Your session expired. Please log in again.');
+  if (!data.user.email_confirmed_at) throw httpErr(403, 'Please verify your email first.');
+  const p = must(await db.from('profiles').select('*').eq('id', data.user.id).maybeSingle());
+  if (!p) throw httpErr(403, 'Account profile not found.');
+  if (p.disabled) throw httpErr(403, 'This account has been disabled. Contact an administrator.');
+  req.user = { ...p, name: nameOf(p) };
+  await sweep();
+  next();
+});
+const adminOnly = (req, res, next) => (req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Admins only.' }));
+const authMw = (req, res, next) => auth(req, res, next);
+const admin = (handler) => [authMw, adminOnly, wrap(handler)];
+
+// ---------- lobby shaping ----------
+const DEPOSIT_HOURS = +process.env.DEPOSIT_HOURS || 24;   // how long members have to pay their deposit after the creator presses Start
+const SELECT = '*, creator:profiles!creator_id(first_name,last_name,avatar_url), lobby_members(joined_at,user_id,position,dismissed,deposit_paid,profile:profiles(first_name,last_name,email)), contributions(round,payer_id)';
+// A lobby is in one of three phases: waiting room (started = false), running (started, status 'open'), finished (status 'finished').
+// Before the start there is no payout order yet: it is randomized (creator included) by POST /lobbies/:id/start.
+const shape = (l) => {
+  const started = !!l.started_at, finished = l.status === 'finished';
+  const ms = [...(l.lobby_members || [])];
+  const ranked = (started || finished) && ms.length > 0 && ms.every((m) => m.position != null);
+  ms.sort(ranked ? (a, b) => a.position - b.position : (a, b) => new Date(a.joined_at) - new Date(b.joined_at));
+  const members = ms.map((m) => nameOf(m.profile)), n = ms.length;
+  const step = (FREQ[l.frequency] || 30) * 864e5, start = new Date(l.start_date).getTime();
+  // the turn being collected right now: a payout date stays "current" for one extra day, then the next turn begins
+  const round = n ? Math.min(Math.max(0, Math.ceil((Date.now() - 864e5 - start) / step)), n - 1) : 0;
+  const depositing = !started && !finished && !!l.deposit_deadline;      // the creator pressed Start: deposits are being collected
+  const contribs = l.contributions || [];
+  const paidIds = contribs.filter((c) => c.round === round).map((c) => c.payer_id);
+  const order = started || finished ? ms.map((m, i) => ({ position: i + 1, name: members[i], userId: m.user_id, payoutDate: iso(start + i * step),
+    paid: contribs.filter((c) => c.round === i).length })) : [];
+  return { id: l.id, name: l.name, creator: nameOf(l.creator) || 'Admin', creatorId: l.creator_id, creatorPicture: l.creator?.avatar_url || null, payment: l.payment, frequency: l.frequency,
+    max: l.max, isPublic: l.is_public, description: l.description, background: l.background, image: l.image, accent: l.accent, startDate: l.start_date,
+    status: l.status, locked: !!l.locked, depositing, depositDeadline: depositing ? l.deposit_deadline : null, depositHours: DEPOSIT_HOURS,
+    depositPaidIds: ms.filter((m) => m.deposit_paid).map((m) => m.user_id), started, startedAt: l.started_at, finishedAt: l.finished_at, createdAt: Date.parse(l.created_at),
+    members, memberIds: ms.map((m) => m.user_id), payout: l.payment * Math.max(0, n - 1), nextPayment: iso(start + (started ? round : 0) * step), order,
+    round, completed: finished ? n : started ? round : 0, paid: started ? paidIds.length : 0, paidIds: started ? paidIds : [],
+    receiverId: started ? order[round]?.userId || null : null, contribs: contribs.map((c) => [c.round, c.payer_id]) };
 };
-const nextDate = (l) => { const step = (stepDays[l.frequency] || 30) * 864e5; let t = new Date(l.startDate).getTime(); const now = Date.now() - 864e5;
-  while (t < now) t += step; return new Date(t).toISOString().slice(0, 10); };
-const withOrder = (l) => ({ ...l, nextPayment: nextDate(l),
-  background: l.background || P[l.color]?.background || null,
-  accent: l.accent || P[l.color]?.accent || null,
-  payout: l.payment * (l.members.length - 1),
-  order: l.members.map((name, i) => ({ position: i + 1, name,
-    payoutDate: new Date(new Date(l.startDate).getTime() + i * (stepDays[l.frequency] || 30) * 864e5).toISOString().slice(0, 10) })) });
-
-const auth = (req, res, next) => {
-  const u = tokens.get((req.headers.authorization || '').replace('Bearer ', ''));
-  if (!u) return res.status(401).json({ error: 'Please log in.' });
-  req.user = u; next();
+const getLobby = async (id) => { const l = must(await db.from('lobbies').select(SELECT).eq('id', id).maybeSingle()); return l ? shape(l) : null; };
+const lobbiesByIds = async (ids, status) => {
+  if (!ids.length) return [];
+  let q = db.from('lobbies').select(SELECT).in('id', ids); if (status) q = q.eq('status', status);
+  return must(await q.order('created_at', { ascending: false })).map(shape);
 };
-const publicUser = ({ password, ...u }) => ({ ...u, name: fullName(u) });
-const issue = (u) => { const t = crypto.randomUUID(); tokens.set(t, u); return { token: t, user: publicUser(u) }; };
+const myLobbyIds = async (uid) => must(await db.from('lobby_members').select('lobby_id').eq('user_id', uid)).map((r) => r.lobby_id);
+const manage = async (req) => {      // the room creator (or an admin) may manage the room
+  const l = await getLobby(req.params.id);
+  if (!l) throw httpErr(404, 'Lobby not found.');
+  if (req.user.role !== 'admin' && l.creatorId !== req.user.id) throw httpErr(403, 'Only the room creator can do that.');
+  return l;
+};
+const beforeStart = (l, what) => {
+  if (l.status !== 'open') throw httpErr(409, 'This lobby is already finished.');
+  if (l.started) throw httpErr(409, `The match has already started, so you can't ${what} anymore.`);
+  if (l.depositing) throw httpErr(409, `The match is about to start (deposits are being collected), so you can't ${what} anymore.`);
+};
+// Moves a lobby from the deposit stage into the running match: randomizes the order (creator included) and locks it for good.
+const beginMatch = async (id, startDate, memberIds) => {
+  const patch = { started_at: new Date().toISOString(), locked: true, deposit_deadline: null };
+  if (Date.parse(startDate) < Date.parse(iso(Date.now()))) patch.start_date = iso(Date.now());   // the first payment can't be dated before the match starts
+  const claimed = must(await db.from('lobbies').update(patch).eq('id', id).is('started_at', null).select('id'));   // only one request can win this
+  if (!claimed.length) return false;
+  try { must(await db.from('lobby_members').upsert(shuffle(memberIds).map((user_id, i) => ({ lobby_id: id, user_id, position: i + 1 })), { onConflict: 'lobby_id,user_id' })); }
+  catch (e) { await db.from('lobbies').update({ started_at: null, deposit_deadline: new Date().toISOString() }).eq('id', id); throw e; }   // roll back; the next sweep retries
+  return true;
+};
+const sysAudit = (rows) => db.from('audit_logs').insert(rows.map(([id, action, details]) => ({ actor_id: null, actor_email: 'system', action, target_type: 'lobby', target_id: id, details })));
+// Runs whenever a deposit is paid and when a deposit deadline passes.
+//  - everybody paid            -> the match begins
+//  - deadline passed           -> members who didn't pay are removed, then the match begins (if the creator and at least 2 members paid)
+//  - otherwise (creator unpaid, or fewer than 2 paid) -> back to the waiting room, nobody removed, paid deposits are marked for refund
+const settleDeposits = async (id) => {
+  const l = await getLobby(id);
+  if (!l || !l.depositing) return l;
+  const unpaid = l.memberIds.filter((u) => !l.depositPaidIds.includes(u));
+  if (unpaid.length && Date.now() < Date.parse(l.depositDeadline)) return l;
+  const paid = l.depositPaidIds, creatorIn = l.memberIds.includes(l.creatorId);
+  if ((creatorIn && !paid.includes(l.creatorId)) || paid.length < 2) {
+    must(await db.from('lobbies').update({ deposit_deadline: null, locked: false }).eq('id', id));
+    must(await db.from('lobby_members').update({ deposit_paid: false }).eq('lobby_id', id));
+    await sysAudit([[id, 'lobby.deposit_cancelled', { members: paid.length, refund: paid.length ? 'pending' : undefined }]]);
+    return getLobby(id);
+  }
+  if (unpaid.length) {
+    must(await db.from('lobby_members').delete().eq('lobby_id', id).in('user_id', unpaid));
+    await sysAudit(unpaid.map((u) => [id, 'lobby.deposit_removed', { name: l.members[l.memberIds.indexOf(u)] }]));
+  }
+  if (await beginMatch(id, l.startDate, paid)) await sysAudit([[id, 'lobby.start', { members: paid.length }]]);
+  return getLobby(id);
+};
+// Finishes every running lobby whose last payout date has passed, and settles deposit stages whose deadline passed (checked at most once a minute).
+let lastSweep = 0;
+const sweep = async () => {
+  if (Date.now() - lastSweep < 6e4) return;
+  lastSweep = Date.now();
+  try {
+    const due = must(await db.from('lobbies').select('id').eq('status', 'open').is('started_at', null).not('deposit_deadline', 'is', null).lte('deposit_deadline', new Date().toISOString()));
+    for (const d of due) await settleDeposits(d.id);
+    const rows = must(await db.from('lobbies').select('id,frequency,start_date,lobby_members(user_id)').eq('status', 'open').not('started_at', 'is', null));
+    const cutoff = Date.now() - 864e5;
+    const done = rows.filter((l) => cutoff > new Date(l.start_date).getTime() + Math.max(0, l.lobby_members.length - 1) * (FREQ[l.frequency] || 30) * 864e5).map((l) => l.id);
+    if (!done.length) return;
+    must(await db.from('lobbies').update({ status: 'finished', finished_at: new Date().toISOString() }).in('id', done));
+    await sysAudit(done.map((id) => [id, 'lobby.finish', { auto: true }]));
+  } catch (e) { console.error('sweep failed:', e.message); }
+};
+const inOpenLobby = async (uid) => (await lobbiesByIds(await myLobbyIds(uid), 'open')).length > 0;
+const applyFilters = (q, { q: text = '', frequency, min, max }) => {
+  const t = String(text).replace(/[^\w #-]/g, '').replace('#', '').trim();
+  if (t) q = q.or(`name.ilike.%${t}%,id.ilike.%${t}%`);
+  if (frequency) q = q.eq('frequency', frequency);
+  if (min) q = q.gte('payment', +min);
+  if (max) q = q.lte('payment', +max);
+  return q;
+};
+const cleanLook = (b) => ({
+  background: typeof b.background === 'string' && b.background.startsWith('linear-gradient(') ? b.background : null,
+  image: typeof b.image === 'string' && b.image.startsWith('data:image/') && b.image.length < 3e6 ? b.image : null,
+  accent: /^(#[0-9a-fA-F]{6}|hsl\(\d{1,3} \d{1,3}% \d{1,3}%\))$/.test(b.accent || '') ? b.accent : null });
+const age = (d) => (d ? Math.floor((Date.now() - new Date(d)) / 31557600000) : null);
 
-// ---- Auth ----
-app.post('/api/auth/signup', (req, res) => {
-  const { firstName, lastName, email, password, confirmPassword } = req.body;
-  if (!firstName || !lastName || !email || !password) return res.status(400).json({ error: 'Fill in all required fields.' });
-  if (password !== confirmPassword) return res.status(400).json({ error: 'Passwords do not match.' });
-  if (users.some((u) => u.email === email)) return res.status(409).json({ error: 'Email is already registered.' });
-  const u = { id: users.length + 1, ...req.body, password: hash(password) };
-  delete u.confirmPassword; users.push(u);
-  res.status(201).json(issue(u));
-});
-app.post('/api/auth/login', (req, res) => {
-  const u = users.find((x) => x.email === req.body.email && x.password === hash(req.body.password || ''));
-  if (!u) return res.status(401).json({ error: 'Incorrect email or password.' });
-  res.json(issue(u));
-});
-app.get('/api/me', auth, (req, res) => res.json(publicUser(req.user)));
+// Validates a lobby edit. Creators may edit before the match starts; admins may also change the status.
+const buildPatch = (b, l, { admin }) => {
+  const patch = {};
+  if (b.name !== undefined) { if (!String(b.name).trim() || String(b.name).length > 24) throw httpErr(400, 'Name must be 1-24 characters.'); patch.name = String(b.name).trim(); }
+  if (b.payment !== undefined && +b.payment !== l.payment) {
+    if (!(+b.payment >= 20)) throw httpErr(400, 'Payment must be at least 20.');
+    patch.payment = Math.round(+b.payment);
+  }
+  if (b.max !== undefined) { if (!(+b.max >= Math.max(2, l.members.length) && +b.max <= 100)) throw httpErr(400, 'Max members cannot be below the current member count.'); patch.max = Math.round(+b.max); }
+  if (b.frequency !== undefined) { if (!FREQ[b.frequency]) throw httpErr(400, 'Invalid frequency.'); patch.frequency = b.frequency; }
+  if (b.startDate !== undefined) { if (!validDate(b.startDate)) throw httpErr(400, 'Invalid start date.'); patch.start_date = b.startDate; }
+  if (b.isPublic !== undefined) patch.is_public = !!b.isPublic;
+  if (b.description !== undefined) patch.description = String(b.description).slice(0, 500);
+  if (admin && b.status !== undefined) {
+    if (!['open', 'finished'].includes(b.status)) throw httpErr(400, 'Invalid status.');
+    patch.status = b.status; patch.finished_at = b.status === 'finished' ? new Date().toISOString() : null;
+  }
+  if (!Object.keys(patch).length) throw httpErr(400, 'Nothing to update.');
+  return patch;
+};
 
-// ---- Lobbies ----
-app.get('/api/lobbies', (req, res) => {
-  const { q = '', frequency, min, max } = req.query;
-  let list = lobbies.filter((l) => l.isPublic);
-  if (q) list = list.filter((l) => (l.name + l.id).toLowerCase().includes(String(q).toLowerCase()));
-  if (frequency) list = list.filter((l) => l.frequency === frequency);
-  if (min) list = list.filter((l) => l.payment >= +min);
-  if (max) list = list.filter((l) => l.payment <= +max);
-  res.json(list.map(withOrder));
-});
-app.get('/api/lobbies/mine', auth, (req, res) =>
-  res.json(lobbies.filter((l) => l.members.includes(fullName(req.user))).map(withOrder)));
-app.post('/api/lobbies', auth, (req, res) => {
-  const { name, payment, frequency, max, isPublic, description, background, image, accent, startDate } = req.body;
-  if (lobbies.some((x) => x.members.includes(fullName(req.user)))) return res.status(409).json({ error: 'You are already in a lobby. Each account can be in one lobby at a time.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate || '') || Number.isNaN(Date.parse(startDate)) || Date.parse(startDate) < Date.now() - 2 * 864e5)
-    return res.status(400).json({ error: 'Choose a valid start date for the first payment.' });
-  if (!name || !payment || !frequency || !max) return res.status(400).json({ error: 'Lobby name, payment, frequency and max members are required.' });
-  const l = { id: crypto.randomBytes(2).toString('hex').toUpperCase(), name, creator: fullName(req.user), payment: +payment, frequency,
-    max: +max, isPublic: !!isPublic, description: description || '',
-    background: typeof background === 'string' && background.startsWith('linear-gradient(') ? background : null,
-    image: typeof image === 'string' && image.startsWith('data:image/') && image.length < 3e6 ? image : null,
-    accent: /^(#[0-9a-fA-F]{6}|hsl\(\d{1,3} \d{1,3}% \d{1,3}%\))$/.test(accent || '') ? accent : null,
-    startDate, members: [fullName(req.user)], paid: 0, createdAt: Date.now() };
-  lobbies.push(l); res.status(201).json(withOrder(l));
-});
+// ---------- me ----------
+app.get('/api/me', authMw, wrap(async (req, res) => { const p = req.user;
+  res.json({ id: p.id, email: p.email, name: p.name, firstName: p.first_name, lastName: p.last_name, role: p.role, gender: p.gender, birthdate: p.birthdate,
+    age: age(p.birthdate), address: [p.address, p.city].filter(Boolean).join(', '), phone: p.phone, avatarUrl: p.avatar_url }); }));
 
-// ---- HitPay (sandbox) ----
+// ---------- lobbies ----------
+app.get('/api/lobbies', wrap(async (req, res) => {
+  await sweep();
+  const rows = must(await applyFilters(db.from('lobbies').select(SELECT).eq('is_public', true).eq('status', 'open').is('started_at', null), req.query).order('created_at', { ascending: false }));
+  res.json(rows.map(shape));
+}));
+app.get('/api/lobbies/mine', authMw, wrap(async (req, res) => {
+  let rows = await lobbiesByIds(await myLobbyIds(req.user.id), 'open');
+  const overdue = rows.filter((l) => l.depositing && Date.now() >= Date.parse(l.depositDeadline));
+  if (overdue.length) { for (const l of overdue) await settleDeposits(l.id); rows = await lobbiesByIds(await myLobbyIds(req.user.id), 'open'); }   // don't make people wait for the sweep
+  res.json(rows);
+}));
+app.post('/api/lobbies', authMw, wrap(async (req, res) => {
+  const b = req.body, isAdmin = req.user.role === 'admin';
+  if (!isAdmin && await inOpenLobby(req.user.id)) throw httpErr(409, 'You are already in a lobby. Each account can be in one lobby at a time.');
+  if (!b.name || !b.payment || !b.frequency || !b.max) throw httpErr(400, 'Lobby name, payment, frequency and max members are required.');
+  if (!FREQ[b.frequency] || !(+b.payment >= 20) || !(+b.max >= 2 && +b.max <= 100) || String(b.name).length > 24) throw httpErr(400, 'Please check the lobby details.');
+  if (!validDate(b.startDate) || Date.parse(b.startDate) < Date.now() - 2 * 864e5) throw httpErr(400, 'Choose a valid start date for the first payment.');
+  let row = null;
+  for (let i = 0; i < 5 && !row; i++) {
+    const { data, error } = await db.from('lobbies').insert({ id: crypto.randomBytes(2).toString('hex').toUpperCase(), name: String(b.name).trim(), creator_id: req.user.id,
+      payment: Math.round(+b.payment), frequency: b.frequency, max: Math.round(+b.max), is_public: !!b.isPublic, description: String(b.description || '').slice(0, 500),
+      start_date: b.startDate, ...cleanLook(b) }).select('id').maybeSingle();
+    if (!error) row = data; else if (error.code !== '23505') throw httpErr(500, error.message);   // 23505 = id collision, retry
+  }
+  if (!row) throw httpErr(500, 'Could not create the lobby. Try again.');
+  if (!isAdmin) must(await db.from('lobby_members').insert({ lobby_id: row.id, user_id: req.user.id }));   // admins manage lobbies, they don't join them
+  await audit(req, 'lobby.create', 'lobby', row.id, { name: b.name });
+  res.status(201).json(await getLobby(row.id));
+}));
+
+// ---------- HitPay (sandbox) ----------
 const HITPAY_URL = process.env.HITPAY_API_URL || 'https://api.sandbox.hit-pay.com/v1';
 const CURRENCY = process.env.HITPAY_CURRENCY || 'PHP';
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
 const hp = async (path, { method = 'GET', form } = {}) => {
-  if (!process.env.HITPAY_API_KEY) throw Object.assign(new Error('HitPay is not configured. Add HITPAY_API_KEY (sandbox key) to server/.env'), { status: 503 });
+  if (!process.env.HITPAY_API_KEY) throw httpErr(503, 'HitPay is not configured. Add HITPAY_API_KEY (sandbox key) to server/.env');
   const r = await fetch(HITPAY_URL + path, { method, headers: { 'X-BUSINESS-API-KEY': process.env.HITPAY_API_KEY,
     'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form && new URLSearchParams(form).toString() });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.message || 'HitPay request failed.'), { status: 502 });
+  if (!r.ok) throw httpErr(502, j.message || 'HitPay request failed.');
   return j;
 };
-const pending = new Map(); // payment request id -> { userId, lobbyId }
-const fail = (res, e) => res.status(e.status || 500).json({ error: e.message });
+// Joining is free. The deposit is collected later, when the creator starts the match.
+app.post('/api/lobbies/:id/join', authMw, wrap(async (req, res) => {
+  if (req.user.role === 'admin') throw httpErr(403, "Admin accounts manage lobbies and can't join them.");
+  const l = await getLobby(req.params.id);
+  if (!l || l.status !== 'open') throw httpErr(404, 'Lobby not found.');
+  if (l.memberIds.includes(req.user.id)) return res.json(l);
+  if (l.started || l.depositing) throw httpErr(400, 'This match has already started.');
+  if (l.locked) throw httpErr(400, 'This lobby is locked by its creator.');
+  if (await inOpenLobby(req.user.id)) throw httpErr(400, "You're already in a lobby. Each account can be in one lobby at a time.");
+  if (l.members.length >= l.max) throw httpErr(400, 'This lobby is full.');
+  must(await db.from('lobby_members').upsert({ lobby_id: l.id, user_id: req.user.id }, { onConflict: 'lobby_id,user_id', ignoreDuplicates: true }));
+  await audit(req, 'lobby.join', 'lobby', l.id);
+  res.json(await getLobby(l.id));
+}));
+// Deposit payment (HitPay), only while the lobby is in its deposit stage.
+app.post('/api/lobbies/:id/pay', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l || !l.memberIds.includes(req.user.id)) throw httpErr(404, "You're not in this lobby.");
+  if (l.depositPaidIds.includes(req.user.id)) return res.json({ status: 'paid' });
+  if (!l.depositing) throw httpErr(400, 'Deposits are only collected after the creator starts the match.');
+  if (Date.now() >= Date.parse(l.depositDeadline)) throw httpErr(400, 'The deposit deadline has passed.');
+  const r = await hp('/payment-requests', { method: 'POST', form: { amount: l.payment.toFixed(2), currency: CURRENCY, name: req.user.name, email: req.user.email,
+    purpose: `Deposit - ${l.name} (#${l.id})`, reference_number: `${l.id}-${req.user.id.slice(0, 8)}-${Date.now()}`,
+    redirect_url: `${CLIENT_URL}/payment/result`, send_email: 'false', allow_repeated_payments: 'false' } });
+  must(await db.from('payment_requests').insert({ id: r.id, user_id: req.user.id, lobby_id: l.id }));
+  res.json({ sessionId: r.id, checkoutUrl: r.url });
+}));
+// The page polls this; the deposit is only recorded after HitPay reports the payment as completed.
+app.post('/api/payments/:id/verify', authMw, wrap(async (req, res) => {
+  const p = must(await db.from('payment_requests').select('*').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle());
+  if (!p) throw httpErr(404, 'Payment session not found.');
+  const r = await hp('/payment-requests/' + encodeURIComponent(p.id));
+  const paid = r.status === 'completed' || r.payments?.some((x) => x.status === 'succeeded');
+  if (!paid) return res.json({ status: 'pending' });
+  await db.from('payment_requests').delete().eq('id', p.id);
+  const l = await getLobby(p.lobby_id);
+  if (!l || !l.depositing || !l.memberIds.includes(req.user.id)) {    // the window closed (or they were removed) while the payment was being made
+    await audit(req, 'lobby.deposit_late', 'lobby', p.lobby_id, { payment: r.amount, refund: 'needed' });
+    return res.json({ status: 'closed', message: 'The deposit window closed before your payment cleared. Your deposit will be refunded.' });
+  }
+  must(await db.from('lobby_members').update({ deposit_paid: true }).eq('lobby_id', l.id).eq('user_id', req.user.id));
+  await audit(req, 'lobby.deposit', 'lobby', l.id, { payment: r.amount });
+  res.json({ status: 'paid', lobby: await settleDeposits(l.id) });
+}));
 
-// Creates a HitPay sandbox payment request. The client turns checkoutUrl into a QR code.
-app.post('/api/lobbies/:id/pay', auth, async (req, res) => {
-  try {
-    const me = fullName(req.user), l = lobbies.find((x) => x.id === req.params.id);
-    if (!l) return res.status(404).json({ error: 'Lobby not found.' });
-    if (l.members.includes(me)) return res.json({ status: 'paid' });
-    if (lobbies.some((x) => x.members.includes(me))) return res.status(400).json({ error: "You're already in a lobby. Each account can be in one lobby at a time." });
-    if (l.members.length >= l.max) return res.status(400).json({ error: 'This lobby is full.' });
-    const r = await hp('/payment-requests', { method: 'POST', form: { amount: l.payment.toFixed(2), currency: CURRENCY, name: me, email: req.user.email,
-      purpose: `Deposit - ${l.name} (#${l.id})`, reference_number: `${l.id}-${req.user.id}-${Date.now()}`,
-      redirect_url: `${CLIENT_URL}/payment/result`, send_email: 'false', allow_repeated_payments: 'false' } });
-    pending.set(r.id, { userId: req.user.id, lobbyId: l.id });
-    res.json({ sessionId: r.id, checkoutUrl: r.url });
-  } catch (e) { fail(res, e); }
-});
-// The page polls this; the lobby is joined only after HitPay reports the payment as completed.
-app.post('/api/payments/:id/verify', auth, async (req, res) => {
-  try {
-    const p = pending.get(req.params.id);
-    if (!p || p.userId !== req.user.id) return res.status(404).json({ error: 'Payment session not found.' });
-    const r = await hp('/payment-requests/' + encodeURIComponent(req.params.id));
-    const paid = r.status === 'completed' || r.payments?.some((x) => x.status === 'succeeded');
-    if (!paid) return res.json({ status: 'pending' });
-    const l = lobbies.find((x) => x.id === p.lobbyId), me = fullName(req.user);
-    if (!l.members.includes(me) && l.members.length < l.max) l.members.push(me);
-    pending.delete(req.params.id);
-    res.json({ status: 'paid', lobby: withOrder(l) });
-  } catch (e) { fail(res, e); }
-});
+// ---------- history (finished lobbies the user was in) ----------
+const detail = (l) => { const last = l.order.at(-1)?.payoutDate || l.startDate; return { ...l, endDate: fmt(last), startLabel: fmt(l.startDate) }; };
+const mineIn = (d, uid) => {   // this user's row + how many turns they paid for
+  const me = d.order.find((o) => o.userId === uid) || null;
+  return me && { ...me, paidRounds: d.contribs.filter(([, id]) => id === uid).length, owedRounds: Math.max(0, d.members.length - 1) };
+};
+app.get('/api/history', authMw, wrap(async (req, res) => {
+  const list = (await lobbiesByIds(await myLobbyIds(req.user.id), 'finished')).map(detail);
+  res.json(list.map((d) => ({ id: d.id, name: d.name, creator: d.creator, payout: d.payout, started: d.startLabel, ended: d.endDate, isPublic: d.isPublic, background: d.background, image: d.image,
+    frequency: d.frequency, payment: d.payment, memberCount: d.members.length, me: mineIn(d, req.user.id), wasCreator: d.creatorId === req.user.id })));
+}));
+app.get('/api/history/:id', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l || l.status !== 'finished' || (!l.memberIds.includes(req.user.id) && req.user.role !== 'admin')) throw httpErr(404, 'Not found.');
+  const d = detail(l); res.json({ ...d, me: mineIn(d, req.user.id) });
+}));
+// The "recently finished" recap: the newest finished lobby the member hasn't pressed "Leave Now" on yet.
+app.get('/api/lobbies/recap', authMw, wrap(async (req, res) => {
+  const ids = must(await db.from('lobby_members').select('lobby_id').eq('user_id', req.user.id).eq('dismissed', false)).map((r) => r.lobby_id);
+  const l = (await lobbiesByIds(ids, 'finished'))[0];
+  if (!l) return res.json(null);
+  const d = detail(l); res.json({ ...d, me: mineIn(d, req.user.id) });
+}));
 
-// ---- History / match view ----
-const fmt = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-const mk = () => Array.from({ length: 18 }, (_, i) => (i === 14 ? 'Ralph Peter R. Yan' : names[i % names.length]));
-const history = [
-  { id: 1, name: 'Magandang View', creator: 'Ralph Peter R. Yan', payment: 1000, frequency: 'Monthly', isPublic: true, startDate: '2026-12-12', members: mk(), description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.', background: P.sky.background },
-  { id: 2, name: 'Google Cloud Platform', creator: 'Gas Par Melchor', payment: 1000, frequency: 'Monthly', isPublic: false, startDate: '2026-12-12', members: mk(), description: 'Private savings group.', background: P.navy.background }];
-const detail = (h) => { const d = withOrder(h); return { ...d, endDate: fmt(d.order.at(-1).payoutDate), startLabel: fmt(h.startDate) }; };
-app.get('/api/history', auth, (req, res) => res.json(history.map((h) => { const d = detail(h);
-  return { id: h.id, name: h.name, creator: h.creator, payout: d.payout, started: d.startLabel, ended: d.endDate, isPublic: h.isPublic, background: h.background }; })));
-app.get('/api/history/:id', auth, (req, res) => {
-  const h = history.find((x) => x.id === +req.params.id);
-  if (!h) return res.status(404).json({ error: 'Not found.' });
-  const d = detail(h);
-  res.json({ ...d, me: d.order.find((o) => o.name === fullName(req.user)) || null });
-});
+// ---------- match flow: lock, start, leave, edit, delete, pay, audit ----------
+app.post('/api/lobbies/:id/lock', authMw, wrap(async (req, res) => {
+  const l = await manage(req); beforeStart(l, 'lock or unlock the room');
+  if (typeof req.body.locked !== 'boolean') throw httpErr(400, 'locked must be true or false.');
+  must(await db.from('lobbies').update({ locked: req.body.locked }).eq('id', l.id));
+  await audit(req, req.body.locked ? 'lobby.lock' : 'lobby.unlock', 'lobby', l.id);
+  res.json(await getLobby(l.id));
+}));
+// "Start the match now" opens the deposit stage: every member pays their deposit before the deadline, then the order is randomized (see settleDeposits).
+app.post('/api/lobbies/:id/start', authMw, wrap(async (req, res) => {
+  const l = await manage(req); beforeStart(l, 'start it');
+  if (l.members.length < 2) throw httpErr(400, 'You need at least 2 members to start the match.');
+  const deadline = new Date(Date.now() + DEPOSIT_HOURS * 36e5).toISOString();
+  const claimed = must(await db.from('lobbies').update({ locked: true, deposit_deadline: deadline }).eq('id', l.id).is('started_at', null).is('deposit_deadline', null).select('id'));
+  if (!claimed.length) throw httpErr(409, 'The match is already starting.');
+  must(await db.from('lobby_members').update({ deposit_paid: false }).eq('lobby_id', l.id));
+  await audit(req, 'lobby.deposit_open', 'lobby', l.id, { members: l.members.length });
+  res.json(await getLobby(l.id));
+}));
+app.post('/api/lobbies/:id/leave', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l || !l.memberIds.includes(req.user.id)) throw httpErr(404, "You're not in this lobby.");
+  if (l.status === 'finished') {                                  // "Leave Now" on the finished recap just closes it
+    must(await db.from('lobby_members').update({ dismissed: true }).eq('lobby_id', l.id).eq('user_id', req.user.id));
+    return res.json({ ok: true });
+  }
+  if (l.started || l.depositing) throw httpErr(403, "The match is starting. Nobody can leave until it's finished.");
+  if (l.creatorId === req.user.id) throw httpErr(400, 'You created this room. Delete the room instead of leaving it.');
+  must(await db.from('lobby_members').delete().eq('lobby_id', l.id).eq('user_id', req.user.id));
+  await audit(req, 'lobby.leave', 'lobby', l.id);
+  res.json({ ok: true });
+}));
+app.patch('/api/lobbies/:id', authMw, wrap(async (req, res) => {
+  const l = await manage(req); beforeStart(l, 'edit the room');
+  const patch = buildPatch(req.body, l, { admin: false });
+  must(await db.from('lobbies').update(patch).eq('id', l.id));
+  await audit(req, 'lobby.update', 'lobby', l.id, patch);
+  res.json(await getLobby(l.id));
+}));
+app.delete('/api/lobbies/:id', authMw, wrap(async (req, res) => {
+  const l = await manage(req); beforeStart(l, 'delete the room');
+  must(await db.from('lobbies').delete().eq('id', l.id));
+  await audit(req, 'lobby.delete', 'lobby', l.id, { name: l.name, members: l.members.length });
+  res.json({ ok: true });
+}));
+// A member marks that they paid the current turn's receiver. The receiver sees the count; it drives the violet "your turn" ring.
+app.post('/api/lobbies/:id/paid', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l || !l.memberIds.includes(req.user.id)) throw httpErr(404, "You're not in this lobby.");
+  if (!l.started || l.status !== 'open') throw httpErr(400, 'Payments open once the match has started.');
+  if (l.receiverId === req.user.id) throw httpErr(400, "It's your turn to receive, so there's nothing to pay.");
+  must(await db.from('contributions').upsert({ lobby_id: l.id, round: l.round, payer_id: req.user.id }, { onConflict: 'lobby_id,round,payer_id', ignoreDuplicates: true }));
+  await audit(req, 'lobby.paid', 'lobby', l.id, { round: l.round + 1, to: l.order[l.round]?.name });
+  res.json(await getLobby(l.id));
+}));
+// Per-room audit log, shown to the room's members (names only, no emails).
+app.get('/api/lobbies/:id/audit', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l) throw httpErr(404, 'Lobby not found.');
+  if (!l.memberIds.includes(req.user.id) && req.user.role !== 'admin') throw httpErr(403, 'Only members can see the audit log.');
+  const rows = must(await db.from('audit_logs').select('action,details,created_at,actor:profiles!actor_id(first_name,last_name)')
+    .eq('target_type', 'lobby').eq('target_id', l.id).order('created_at', { ascending: false }).limit(100));
+  const SAFE = ['round', 'to', 'members', 'payment', 'name'];
+  res.json(rows.map((r) => ({ action: r.action, actor: nameOf(r.actor) || 'System', at: r.created_at,
+    details: Object.fromEntries(Object.entries(r.details || {}).filter(([k]) => SAFE.includes(k))) })));
+}));
 
-app.listen(4000, () => console.log('API running on http://localhost:4000'));
+// ---------- admin ----------
+app.get('/api/admin/stats', ...admin(async (req, res) => {
+  const count = async (q) => { const { count: c, error } = await q; if (error) throw httpErr(500, error.message); return c || 0; };
+  res.json({
+    activeUsers: await count(db.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'user').eq('disabled', false)),
+    totalRooms: await count(db.from('lobbies').select('id', { count: 'exact', head: true })),
+    finishedRooms: await count(db.from('lobbies').select('id', { count: 'exact', head: true }).eq('status', 'finished')) });
+}));
+app.get('/api/admin/lobbies', ...admin(async (req, res) => {
+  let q = applyFilters(db.from('lobbies').select(SELECT), req.query);
+  const scope = req.query.scope || 'all';
+  if (scope === 'all') q = q.eq('status', 'open'); else if (scope === 'finished') q = q.eq('status', 'finished'); else if (scope === 'mine') q = q.eq('creator_id', req.user.id);
+  res.json(must(await q.order('created_at', { ascending: false })).map(shape));
+}));
+app.patch('/api/admin/lobbies/:id', ...admin(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l) throw httpErr(404, 'Lobby not found.');
+  const patch = buildPatch(req.body, l, { admin: true });
+  must(await db.from('lobbies').update(patch).eq('id', l.id));
+  await audit(req, patch.status && patch.status !== l.status ? `lobby.${patch.status === 'finished' ? 'finish' : 'reopen'}` : 'lobby.update', 'lobby', l.id, patch);
+  res.json(await getLobby(l.id));
+}));
+app.delete('/api/admin/lobbies/:id', ...admin(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l) throw httpErr(404, 'Lobby not found.');
+  must(await db.from('lobbies').delete().eq('id', l.id));
+  await audit(req, 'lobby.delete', 'lobby', l.id, { name: l.name, members: l.members.length });
+  res.json({ ok: true });
+}));
+app.get('/api/admin/users', ...admin(async (req, res) => {
+  let q = db.from('profiles').select('id,email,first_name,last_name,role,disabled,created_at');
+  const t = String(req.query.q || '').replace(/[^\w@.\- ]/g, '').trim();
+  if (t) q = q.or(`email.ilike.%${t}%,first_name.ilike.%${t}%,last_name.ilike.%${t}%`);
+  res.json(must(await q.order('created_at', { ascending: false }).limit(200)).map((p) => ({ id: p.id, name: nameOf(p), email: p.email, role: p.role, disabled: p.disabled, createdAt: p.created_at })));
+}));
+app.patch('/api/admin/users/:id', ...admin(async (req, res) => {
+  if (typeof req.body.disabled !== 'boolean') throw httpErr(400, 'disabled must be true or false.');
+  if (req.params.id === req.user.id) throw httpErr(400, "You can't disable your own account.");
+  const p = must(await db.from('profiles').update({ disabled: req.body.disabled }).eq('id', req.params.id).select('id,email').maybeSingle());
+  if (!p) throw httpErr(404, 'User not found.');
+  await db.auth.admin.updateUserById(p.id, { ban_duration: req.body.disabled ? '876000h' : 'none' });   // also blocks sign-in at Supabase
+  await audit(req, req.body.disabled ? 'user.disable' : 'user.enable', 'user', p.id, { email: p.email });
+  res.json({ ok: true });
+}));
+// "+" in the admin navbar: signs the new admin up (Supabase emails them a verification link), then grants the role.
+app.post('/api/admin/admins', ...admin(async (req, res) => {
+  const { firstName, lastName, email, password, confirmPassword, gender, birthdate, address, city, phone } = req.body;
+  if (!firstName || !lastName || !email || !password) throw httpErr(400, 'First name, last name, email and password are required.');
+  if (password.length < 8) throw httpErr(400, 'Password must be at least 8 characters.');
+  if (password !== confirmPassword) throw httpErr(400, 'Passwords do not match.');
+  if (!SUPABASE_ANON_KEY) throw httpErr(503, 'Add SUPABASE_ANON_KEY to server/.env');
+  const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await anon.auth.signUp({ email, password, options: { emailRedirectTo: `${CLIENT_URL}/login`,
+    data: { first_name: firstName, last_name: lastName, gender, birthdate, address, city, phone } } });
+  if (error) throw httpErr(400, error.message);
+  if (!data.user || data.user.identities?.length === 0) throw httpErr(409, 'That email is already registered.');
+  must(await db.from('profiles').update({ role: 'admin' }).eq('id', data.user.id));
+  await audit(req, 'admin.create', 'user', data.user.id, { email });
+  res.status(201).json({ ok: true, email });
+}));
+app.get('/api/admin/audit', ...admin(async (req, res) => {
+  let q = db.from('audit_logs').select('*');
+  const t = String(req.query.q || '').replace(/[^\w@.\- ]/g, '').trim();
+  if (t) q = q.or(`action.ilike.%${t}%,actor_email.ilike.%${t}%,target_id.ilike.%${t}%`);
+  res.json(must(await q.order('created_at', { ascending: false }).limit(200)));
+}));
+
+app.listen(process.env.PORT || 4000, () => console.log('API running on http://localhost:' + (process.env.PORT || 4000)));

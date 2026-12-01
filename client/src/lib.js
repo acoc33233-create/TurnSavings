@@ -11,7 +11,13 @@ export const resizeImage = (file, max = 1200) => new Promise((resolve, reject) =
     c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); resolve(c.toDataURL('image/jpeg', 0.8)); };
   img.src = URL.createObjectURL(file);
 });
-export const accentOf = (l) => l.accent || '#A66BC4';
+export const accentOf = (l) => l.accent || 'rgb(var(--c-brand))';
+// Colour of the "Paluwagan Progress" ring: follows the room's own background (its accent / picture colour; the default green banner gets green).
+export const ringColor = (l) => l.accent || (!l.image && !l.background ? '#3E9B50' : 'rgb(var(--c-brand))');
+// On your own turn the ring switches to this violet and shows how many members have paid you.
+export const VIOLET = '#A66BC4';
+// public/ files respect the Vite base path (/TurnSavings/)
+export const asset = (p) => import.meta.env.BASE_URL + p;
 // random dark gradient + a matching solid color for buttons
 export const randomLook = () => { const h = Math.floor(Math.random() * 360);
   return { background: `linear-gradient(90deg, hsl(${h} 55% 30%), hsl(${(h + 35) % 360} 60% 18%))`, accent: `hsl(${h} 55% 30%)`, image: null }; };

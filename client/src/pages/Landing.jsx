@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { asset } from '../lib';
 export default function Landing() {
 const [play] = useState(() => new URLSearchParams(location.search).has('intro') || !sessionStorage.getItem('introSeen'));
   const [curtain, setCurtain] = useState(play);
@@ -7,7 +8,7 @@ const [play] = useState(() => new URLSearchParams(location.search).has('intro') 
   useEffect(() => { sessionStorage.setItem('introSeen', '1'); }, []);
   return (
     <div className={`flex min-h-screen items-center overflow-hidden bg-cover bg-center ${play ? 'intro-on' : ''}`}
-      style={{ backgroundImage: "url('/piggy.jpg'), linear-gradient(135deg,#E0CBE6,#A66BC4)" }}>
+      style={{ backgroundImage: `url('${asset('piggy.jpg')}'), linear-gradient(135deg,#E0CBE6,#A66BC4)` }}>
       {curtain && (
         <div className="intro-curtain" onAnimationEnd={(e) => e.target === e.currentTarget && setCurtain(false)}>
           <span className="anim-t1 font-head text-6xl text-white md:text-9xl">TURN SAVINGS</span>

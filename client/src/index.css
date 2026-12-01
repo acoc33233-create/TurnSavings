@@ -1,15 +1,20 @@
 @tailwind base; @tailwind components; @tailwind utilities;
+:root { --c-brand: 166 107 196; --c-deep: 79 39 102; --c-ink: 45 10 61; --c-mist: 224 203 230; --c-panel: 75 43 90; --c-hilite: 220 208 250;
+  --page-end: #B98BD0; --page-pale: #F3EAF8; --page-soft: #E6D4EE; }
+/* Admin mode: same classes, green palette */
+[data-theme='admin'] { --c-brand: 93 187 99; --c-deep: 45 90 49; --c-ink: 22 51 26; --c-mist: 214 236 214; --c-panel: 62 100 66; --c-hilite: 140 235 132;
+  --page-end: #A9D8A4; --page-pale: #F0F8EE; --page-soft: #DDEFD9; }
 body { @apply font-body text-deep m-0; }
-.page-bg { background: linear-gradient(180deg, #fff 40%, #B98BD0 100%); min-height: 100vh; }
+.page-bg { background: linear-gradient(180deg, #fff 40%, var(--page-end) 100%); min-height: 100vh; }
 .green-card { background: linear-gradient(90deg, #8ED29B, #3E9B50 55%, #137D24); }
 .sky-card { background: linear-gradient(180deg, #A9CDE0, #4FB0DE 60%, #00B1FF); }
 .navy-card { background: linear-gradient(135deg, #0B2A5B, #1B3F8A); }
 .field { @apply w-full rounded-2xl border-2 border-deep bg-white/60 px-5 py-3 text-lg text-deep placeholder-deep/80 outline-none focus:ring-2 focus:ring-brand; }
 .btn { @apply rounded-full bg-brand px-8 py-3 font-semibold text-white hover:bg-deep transition-colors; }
-.pill { @apply rounded-full bg-[#4B2B5A]/60 px-3 py-0.5 text-xs text-white; }
+.pill { @apply rounded-full bg-panel/60 px-3 py-0.5 text-xs text-white; }
 html { scroll-behavior: smooth; }
 .glass { background: rgba(255,255,255,.35); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border: 1px solid rgba(255,255,255,.6); box-shadow: 0 8px 32px rgba(79,39,102,.18); }
+  border: 1px solid rgba(255,255,255,.6); box-shadow: 0 8px 32px rgb(var(--c-deep) / .18); }
 /* ---------- Landing intro (from TechZone) ---------- */
 .intro-curtain { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: #150320; pointer-events: none; animation: curtain 4.6s forwards; }
@@ -37,5 +42,5 @@ html { scroll-behavior: smooth; }
 
 
 /* Homepage page 2 (lobby list): continues the purple at the bottom of the hero, fades to white, then back to purple */
-.lobby-bg { background: linear-gradient(180deg, #B98BD0 0%, #F3EAF8 22%, #fff 38%, #E6D4EE 70%, #B98BD0 100%); }
+.lobby-bg { background: linear-gradient(180deg, var(--page-end) 0%, var(--page-pale) 22%, #fff 38%, var(--page-soft) 70%, var(--page-end) 100%); }
 .footer-bg { background: linear-gradient(180deg, #B98BD0 0%, #6E4286 30%, #4A2557 65%, #43224F 100%); }
