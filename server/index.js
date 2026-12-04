@@ -156,10 +156,11 @@ const cleanLook = (b) => ({
   image: typeof b.image === 'string' && b.image.startsWith('data:image/') && b.image.length < 3e6 ? b.image : null,
   accent: /^(#[0-9a-fA-F]{6}|hsl\(\d{1,3} \d{1,3}% \d{1,3}%\))$/.test(b.accent || '') ? b.accent : null });
 const age = (d) => (d ? Math.floor((Date.now() - new Date(d)) / 31557600000) : null);
-
+const logPatch = (p) => ({ ...p, image: p.image ? '[picture]' : p.image });
 // Validates a lobby edit. Creators may edit before the match starts; admins may also change the status.
 const buildPatch = (b, l, { admin }) => {
   const patch = {};
+  
   if (b.name !== undefined) { if (!String(b.name).trim() || String(b.name).length > 24) throw httpErr(400, 'Name must be 1-24 characters.'); patch.name = String(b.name).trim(); }
   if (b.payment !== undefined && +b.payment !== l.payment) {
     if (!(+b.payment >= 20)) throw httpErr(400, 'Payment must be at least 20.');
@@ -170,6 +171,7 @@ const buildPatch = (b, l, { admin }) => {
   if (b.startDate !== undefined) { if (!validDate(b.startDate)) throw httpErr(400, 'Invalid start date.'); patch.start_date = b.startDate; }
   if (b.isPublic !== undefined) patch.is_public = !!b.isPublic;
   if (b.description !== undefined) patch.description = String(b.description).slice(0, 500);
+    if (b.look !== undefined) Object.assign(patch, cleanLook(b.look));   // background / picture / accent, validated the same way as on create
   if (admin && b.status !== undefined) {
     if (!['open', 'finished'].includes(b.status)) throw httpErr(400, 'Invalid status.');
     patch.status = b.status; patch.finished_at = b.status === 'finished' ? new Date().toISOString() : null;
@@ -376,7 +378,7 @@ app.patch('/api/lobbies/:id', authMw, wrap(async (req, res) => {
   const l = await manage(req); beforeStart(l, 'edit the room');
   const patch = buildPatch(req.body, l, { admin: false });
   must(await db.from('lobbies').update(patch).eq('id', l.id));
-  await audit(req, 'lobby.update', 'lobby', l.id, patch);
+  await audit(req, 'lobby.update', 'lobby', l.id, logPatch(patch));
   res.json(await getLobby(l.id));
 }));
 app.delete('/api/lobbies/:id', authMw, wrap(async (req, res) => {
@@ -426,8 +428,8 @@ app.patch('/api/admin/lobbies/:id', ...admin(async (req, res) => {
   if (!l) throw httpErr(404, 'Lobby not found.');
   const patch = buildPatch(req.body, l, { admin: true });
   must(await db.from('lobbies').update(patch).eq('id', l.id));
-  await audit(req, patch.status && patch.status !== l.status ? `lobby.${patch.status === 'finished' ? 'finish' : 'reopen'}` : 'lobby.update', 'lobby', l.id, patch);
-  res.json(await getLobby(l.id));
+  await audit(req, patch.status && patch.status !== l.status ? `lobby.${patch.status === 'finished' ? 'finish' : 'reopen'}` : 'lobby.update', 'lobby', l.id, logPatch(patch));
+    res.json(await getLobby(l.id));
 }));
 app.delete('/api/admin/lobbies/:id', ...admin(async (req, res) => {
   const l = await getLobby(req.params.id);

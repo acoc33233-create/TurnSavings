@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api';
+import { averageColor, bannerStyle, randomLook, resizeImage } from '../lib';
 
 export const Shell = ({ title, onClose, children, wide }) => (
   <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4" onClick={onClose}>
@@ -16,12 +17,27 @@ export function EditLobbyModal({ lobby, onClose, onSaved, creator = false }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = async (e) => {
     e.preventDefault();
-    try { await api(creator ? `/lobbies/${lobby.id}` : `/admin/lobbies/${lobby.id}`, { method: 'PATCH', body: f }); onSaved(); } catch (x) { setErr(x.message); }
+    try { await api(creator ? `/lobbies/${lobby.id}` : `/admin/lobbies/${lobby.id}`, { method: 'PATCH', body: { ...f, ...(lookChanged && { look }) } }); onSaved(); } catch (x) { setErr(x.message); }
   };
   const L = ({ t, children }) => <label className="block text-sm font-semibold">{t}<div className="mt-1 font-normal">{children}</div></label>;
+    const [look, setLook] = useState({ background: lobby.background, image: lobby.image, accent: lobby.accent });
+  const [lookChanged, setLookChanged] = useState(false);
+  const fileRef = useRef(null);
+  const changeLook = (l) => { setLook(l); setLookChanged(true); };
+  const pick = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try { const image = await resizeImage(file); changeLook({ background: null, image, accent: await averageColor(image) }); setErr(''); }
+    catch { setErr('That file could not be read as an image.'); }
+    e.target.value = '';
+  };
   return (
     <Shell title={`Edit #${lobby.id}`} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
+                <div style={bannerStyle(look)} className="flex h-24 flex-wrap items-end justify-end gap-2 rounded-2xl border-2 border-brand p-3 text-[11px] font-semibold text-white">
+          {look.image && <button type="button" onClick={() => changeLook({ background: null, image: null, accent: null })} className="rounded-full bg-black/70 px-2.5 py-0.5">Remove picture</button>}
+          <button type="button" onClick={() => changeLook(randomLook())} className="rounded-full bg-black/70 px-2.5 py-0.5">Shuffle Color</button>
+          <button type="button" onClick={() => fileRef.current.click()} className="rounded-full bg-black/70 px-2.5 py-0.5">Custom Background</button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pick} /></div>
         <L t="Lobby name"><input className="field !py-2" maxLength={24} value={f.name} onChange={set('name')} /></L>
         <div className="grid grid-cols-2 gap-3">
           <L t="Payment per member"><input className="field !py-2 disabled:opacity-60" type="number" min="20" value={f.payment} onChange={set('payment')} /></L>

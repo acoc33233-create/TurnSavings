@@ -12,7 +12,7 @@ export default function CreateLobby() {
   const { profile } = useAuth();
   const admin = profile?.role === 'admin';
   const fileRef = useRef(null);
-  const [f, setF] = useState({ name: '', payment: '', frequency: '', max: '', startDate: '', isPublic: false, description: '' });
+  const [f, setF] = useState({ name: '', payment: '', frequency: '', max: '', startDate: '', isPublic: null, description: '' });
   const [bg, setBg] = useState({ background: null, image: null, accent: null });   // null = default green
   const [dateFocus, setDateFocus] = useState(false);
   const [nameFocus, setNameFocus] = useState(false);
@@ -35,11 +35,12 @@ export default function CreateLobby() {
     if (!(+f.payment >= 20)) return setErr('Payment per member must be at least 20.');
     if (!f.frequency) return setErr('Choose a frequency.');
     if (!(+f.max >= 4 && +f.max <= 24)) return setErr('Max members must be between 4 and 24.');
+        if (f.isPublic === null) return setErr('Choose Public or Private.');
     if (!f.startDate) return setErr('Choose the first payment date.');
     setBusy(true); setErr('');
     try {
-      await api('/lobbies', { method: 'POST', body: { ...f, name, payment: +f.payment, max: +f.max, ...bg } });
-      notifyLobbyChanged();
+      await api('/lobbies', { method: 'POST', body: { ...f, isPublic: f.isPublic === true, name, payment: +f.payment, max: +f.max, ...bg } });
+            notifyLobbyChanged();
       nav(admin ? '/admin/manage-lobbies' : '/lobby');
     } catch (x) { setErr(x.message); setBusy(false); }
   };
@@ -49,7 +50,6 @@ export default function CreateLobby() {
       <div style={bannerStyle(bg)} className="relative h-60 rounded-[3rem] border-2 border-brand p-6 text-white">
         <div className={`relative h-[calc(100%-1.5rem)] rounded-[2rem] px-7 py-4 ${typed ? '' : 'border-2 border-white'}`}>
           <label htmlFor="lname" className="text-xl">Lobby Name:</label>
-          {!typed && !nameFocus && <span aria-hidden className="pointer-events-none absolute bottom-4 left-1/2 top-4 w-px bg-white/70" />}
           <input id="lname" autoComplete="off" maxLength={24} value={f.name} onChange={set('name')}
             onFocus={() => setNameFocus(true)} onBlur={() => setNameFocus(false)}
             className={`block w-full bg-transparent text-center outline-none ${typed ? 'mt-1 font-head text-6xl' : 'mt-2 text-2xl'}`} /></div>
