@@ -125,7 +125,18 @@ export function historyReportBytes(me, hist) {
       h.me ? `#${h.me.position}` : '-', peso(h.payout), h.me ? `${h.me.paidRounds} / ${h.me.owedRounds}` : '-']), { rowH: 28 });
   return pdf.bytes();
 }
-
+// ---------- admin audit log report (rows from GET /admin/audit) ----------
+export function auditReportBytes(rows, query = '') {
+  const pdf = new Pdf('Audit log');
+  pdf.banner('Audit Log Report');
+  pdf.text(`${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}${query ? `  |  filter: "${query}"` : ''}`, M, pdf.y, { size: 9.5, color: GREY }); pdf.y -= 22;
+  const stamp = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (!rows.length) pdf.note('No entries.');
+  else pdf.table([{ label: 'When', w: 96 }, { label: 'Who', w: 112 }, { label: 'Action', w: 92 }, { label: 'Target', w: 66 }, { label: 'Details', w: 133 }],
+    rows.map((r) => [stamp(r.created_at), r.actor_email || '-', { text: r.action, bold: true }, `${r.target_type || ''} ${r.target_id ? '#' + r.target_id : ''}`.trim() || '-',
+      r.details ? JSON.stringify(r.details).replace(/[{}"]/g, '') : '']));
+  return pdf.bytes();
+}
 export const slug = (t) => String(t || 'report').normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'report';
 export function downloadPdf(bytes, filename) {
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
@@ -134,3 +145,4 @@ export function downloadPdf(bytes, filename) {
 }
 export const downloadLobbyReport = (l) => downloadPdf(lobbyReportBytes(l), `TurnSavings-${slug(l.name)}-${l.id}.pdf`);
 export const downloadHistoryReport = (me, hist) => downloadPdf(historyReportBytes(me, hist), `TurnSavings-history-${slug(me.name)}.pdf`);
+export const downloadAuditReport = (rows, query) => downloadPdf(auditReportBytes(rows, query), `TurnSavings-audit-log-${new Date().toISOString().slice(0, 10)}.pdf`);

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabase';
+import { api } from '../api';
 import { useAuth } from '../auth';
+import { asset, resizeImage } from '../lib';
+
 
 const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}login`; // must be in Supabase > Auth > URL Configuration > Redirect URLs
 const goHome = (p) => (p.role === 'admin' ? '/admin' : '/home');
-
+const bgStyle = () => ({ backgroundImage: `linear-gradient(rgba(250,240,255,.6),rgba(250,240,255,.6)), url('${asset('piggy.jpg')}'), linear-gradient(135deg,#F3E6F8,#E0CBE6)` });
 const Shell = ({ children, tall }) => (
-  <div className={`min-h-screen bg-gradient-to-br from-mist via-brand/50 to-brand ${tall ? 'py-10' : 'flex items-center'}`}>{children}</div>
+  <div style={bgStyle()} className={`min-h-screen bg-cover bg-fixed bg-center ${tall ? 'py-10' : 'flex items-center'}`}>{children}</div>
 );
 const Err = ({ msg }) => msg && <p role="alert" className="rounded-xl bg-white/80 px-4 py-2 text-sm text-red-700">{msg}</p>;
 
@@ -25,7 +28,14 @@ export function Login() {
     if (!error) return;
     const notConfirmed = error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message);
     setUnconfirmed(notConfirmed);
-    setErr(notConfirmed ? 'Please verify your email first. Check your inbox for the link.' : error.message);
+        if (notConfirmed) return setErr('Please verify your email first. Check your inbox for the link.');
+    if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
+      try {      // Supabase gives the same answer for both cases, so ask our server whether the account exists
+        const { exists } = await api('/auth/email-exists?email=' + encodeURIComponent(f.email.trim()));
+        return setErr(exists ? 'Incorrect password. Please try again.' : 'Invalid email. No account was found with that email address.');
+      } catch { return setErr('Invalid email or password.'); }
+    }
+    setErr(error.message);
   };
   const resend = async () => {
     const { error } = await supabase.auth.resend({ type: 'signup', email: f.email.trim(), options: { emailRedirectTo: redirectTo } });
@@ -33,7 +43,7 @@ export function Login() {
   };
   return (
     <div className="relative min-h-screen overflow-hidden bg-cover bg-center"
-      style={{ backgroundImage: "linear-gradient(rgba(250,240,255,.6),rgba(250,240,255,.6)), url('/piggy.jpg'), linear-gradient(135deg,#F3E6F8,#E0CBE6)" }}>
+      style={bgStyle()}>
       <div className="absolute inset-y-0 left-[8vw] flex items-start pt-[10vh] md:items-center md:pt-0">
         <h1 className="login-fade font-head text-[20vw] leading-[0.9] text-deep md:text-[11vw]">Turn<br />Savings</h1>
       </div>
@@ -62,6 +72,7 @@ export function Signup() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const [sent, setSent] = useState('');
   const [note, setNote] = useState('');
+    const [pic, setPic] = useState('');
   const { profile } = useAuth();
   useEffect(() => { if (profile) nav(goHome(profile), { replace: true }); }, [profile, nav]);
   const submit = async (e) => {
@@ -69,12 +80,20 @@ export function Signup() {
     if (!f.firstName || !f.lastName || !f.email || !f.password) return setErr('Fill in all required fields.');
     if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
     if (f.password !== f.confirmPassword) return setErr('Passwords do not match.');
+      // The account can't be edited before the email is verified, so the picture waits in this browser and is saved on the first login.
+    const picKey = 'pendingAvatar:' + f.email.trim().toLowerCase();
+    try { if (pic) localStorage.setItem(picKey, pic); else localStorage.removeItem(picKey); } catch { /* storage blocked: sign up without the picture */ }
     const { data, error } = await supabase.auth.signUp({ email: f.email.trim(), password: f.password, options: { emailRedirectTo: redirectTo,
       data: { first_name: f.firstName, last_name: f.lastName, gender: f.gender, birthdate: f.birthdate, address: f.address, city: f.city, phone: f.phone } } });
-    if (error) return setErr(error.message);
-    if (data.user && data.user.identities?.length === 0) return setErr('That email is already registered. Try logging in.');
+    if (error) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr(error.message); }
+    if (data.user && data.user.identities?.length === 0) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr('That email is already registered. Try logging in.'); }
     if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
   };
+    const pickPic = async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try { setPic(await resizeImage(file, 320)); setErr(''); } catch { setErr('That file could not be read as an image.'); }
+      e.target.value = '';
+    };
   const resend = async () => {
     const { error } = await supabase.auth.resend({ type: 'signup', email: sent, options: { emailRedirectTo: redirectTo } });
     setNote(error ? error.message : 'Sent again. Check your inbox (and spam).');

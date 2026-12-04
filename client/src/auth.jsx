@@ -16,8 +16,15 @@ export function AuthProvider({ children }) {
     return () => data.subscription.unsubscribe();
   }, []);
   const refresh = useCallback(async () => {
-    try { setProfile(await api('/me')); setError(''); } catch (e) { setProfile(null); setError(e.message); }
-  }, []);
+    try {
+      let me = await api('/me');
+      const key = 'pendingAvatar:' + (me.email || '').toLowerCase();       // picture chosen on the sign-up page
+      try {
+        const pending = localStorage.getItem(key);
+        if (pending) { if (!me.avatarUrl) me = await api('/me', { method: 'PATCH', body: { avatarUrl: pending } }); localStorage.removeItem(key); }
+      } catch { /* keep the profile as it is; the picture can be added from Profile */ }
+      setProfile(me); setError('');
+    } catch (e) { setProfile(null); setError(e.message); }  }, []);
   const uid = session?.user?.id;
   useEffect(() => { if (uid) refresh(); else { setProfile(null); setError(''); } }, [uid, refresh]);
   const loading = session === undefined || (!!session && !profile && !error);

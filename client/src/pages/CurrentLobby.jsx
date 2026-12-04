@@ -149,7 +149,7 @@ function Deposit({ lobby, me, setLobby, reload }) {
             <p className="mt-3 text-lg font-semibold">Deposits paid</p>
             <p className="mt-2 text-sm">Deadline in <b><Countdown to={lobby.depositDeadline} onDone={reload} /></b></p>
           </div>
-          <button onClick={() => setDlg('pay')} disabled={iPaid} className="mt-4 w-full rounded-[1.5rem] bg-deep/80 py-3 font-display text-2xl text-white hover:bg-deep disabled:cursor-default disabled:opacity-60">
+          <button onClick={() => { setPayRound(lobby.round); setDlg('pay'); }} disabled={iPaid} className="mt-4 w-full rounded-[1.5rem] bg-deep/80 py-3 font-display text-2xl text-white hover:bg-deep disabled:cursor-default disabled:opacity-60">
             {iPaid ? 'Deposit paid' : `Pay deposit ${peso(lobby.payment)}`}</button>
           {iPaid && <p className="mt-2 text-center text-sm">Waiting for the others. The match begins once everyone has paid or the time is up.</p>}
         </div>
@@ -206,6 +206,8 @@ function Recap({ lobby, me, onGone }) {
 function Active({ lobby, me, setLobby, recap, onGone, reload }){
   const [dlg, setDlg] = useState(null);           // audit | pay
   const [err, setErr] = useState('');
+    const [payRound, setPayRound] = useState(0);        // which turn the Pay window is for: the current one, or an overdue one
+  const [swaps, setSwaps] = useState([]), [swapMsg, setSwapMsg] = useState('');
     const [link, setLink] = useState(''), [payErr, setPayErr] = useState('');
       useEffect(() => {
     if (dlg !== 'pay') { setLink(''); setPayErr(''); return; }
@@ -219,7 +221,23 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
   const iPaid = lobby.paidIds.includes(me.id);
   const nameOf = (id) => lobby.members[lobby.memberIds.indexOf(id)];
   const pct = (v) => `${Math.round(v * 100)}%`;
-
+  const payTo = lobby.order[payRound], payLate = lobby.late.find((x) => x.userId === me.id && x.round === payRound);
+  const paidThat = lobby.contribs.some(([r, p]) => r === payRound && p === me.id);
+  useEffect(() => {      // a fresh personal QR link every time the Pay window opens
+    if (dlg !== 'pay') { setLink(''); setPayErr(''); return; }
+    api(`/lobbies/${lobby.id}/pay-link`, { method: 'POST', body: { round: payRound } }).then((d) => setLink(d.token)).catch((e) => setPayErr(e.message));
+  }, [dlg, lobby.id, payRound]);
+  // while the QR is open: refresh often, and close with a success prompt as soon as the payment shows up
+  useEffect(() => { if (dlg !== 'pay') return undefined; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [dlg, reload]);
+  useEffect(() => { if (dlg === 'pay' && paidThat) { setDlg(null); showNotice('Payment successful!', true); } }, [paidThat, dlg]);
+  // swapping payout turns
+  const loadSwaps = useCallback(() => api(`/lobbies/${lobby.id}/swaps`).then(setSwaps).catch(() => {}), [lobby.id]);
+  useEffect(() => { if (finished) return undefined; loadSwaps(); const t = setInterval(loadSwaps, 8000); return () => clearInterval(t); }, [loadSwaps, finished]);
+  const myIdx = lobby.memberIds.indexOf(me.id);
+  const canSwap = !finished && myIdx > lobby.round;
+  const swapCandidates = lobby.memberIds.map((id, i) => ({ id, i, name: lobby.members[i] })).filter((m) => m.i > lobby.round && m.id !== me.id);
+  const incoming = swaps.filter((x) => x.toId === me.id), outgoing = swaps.find((x) => x.fromId === me.id);
+  const swapAct = async (path, body) => { try { await api(path, { method: 'POST', body }); setSwapMsg(''); await loadSwaps(); await reload(); } catch (e) { setSwapMsg(e.message); } };
   return (
     <div className="space-y-6">
       <Banner lobby={lobby} onAudit={() => setDlg('audit')} />
@@ -240,9 +258,31 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
                 <p className="mt-1 text-sm opacity-80">{finished ? 'All turns are done.' : `Turn ${lobby.round + 1} of ${n}: ${receiver?.name} receives on ${us(receiver?.payoutDate)}`}</p></>)}
           </div>
           {!myTurn && !finished && (
-            <button onClick={() => setDlg('pay')} disabled={iPaid}
+            <button onClick={() => { setPayRound(lobby.round); setDlg('pay'); }} disabled={iPaid}
               className="mt-4 w-full rounded-[1.5rem] border-2 border-brand bg-mist/70 py-3 font-display text-2xl text-deep hover:bg-white disabled:cursor-default disabled:opacity-70">
               {iPaid ? 'Paid for this turn ✔' : 'Click to pay the turnee'}</button>)}
+                        {lobby.late.some((x) => x.userId === me.id) && (
+            <div className="mt-4 rounded-[1.5rem] border-2 border-red-700/60 bg-red-100/70 p-4 text-sm text-red-900">
+              <p className="font-display text-xl">Overdue payments</p>
+              <ul className="mt-2 space-y-2">{lobby.late.filter((x) => x.userId === me.id).map((x) => (
+                <li key={x.round} className="flex items-center justify-between gap-2"><span>Turn #{x.round + 1} to {x.to}: {peso(lobby.payment)} + <b>{peso(x.fee)}</b> late fee ({x.days} day{x.days === 1 ? '' : 's'} late)</span>
+                  <button onClick={() => { setPayRound(x.round); setDlg('pay'); }} className="shrink-0 rounded-full bg-red-700 px-3 py-1 text-white">Pay</button></li>))}</ul>
+              <p className="mt-2 text-xs opacity-80">Late fee: {lobby.lateFeePercent}% of the payment for each day late (up to 50%).</p></div>)}
+          {myTurn && lobby.late.some((x) => x.toId === me.id) && (
+            <div className="mt-4 rounded-[1.5rem] border-2 border-brand bg-mist/70 p-4 text-sm">
+              <p className="font-display text-xl">Late payers</p>
+              <ul className="mt-1">{lobby.late.filter((x) => x.toId === me.id).map((x) => <li key={x.userId + x.round}>{x.name}: {x.days} day{x.days === 1 ? '' : 's'} late (turn #{x.round + 1})</li>)}</ul></div>)}
+          {canSwap && (
+            <div className="mt-4 rounded-[1.5rem] border-2 border-brand bg-mist/70 p-4 text-sm">
+              <p className="font-display text-xl">Swap turn</p>
+              {incoming.map((x) => (
+                <div key={x.id} className="mt-2 rounded-xl bg-white/70 p-2"><p><b>{x.from}</b> (turn #{x.fromTurn}) wants to swap with your turn #{x.toTurn}.</p>
+                  <div className="mt-1 flex gap-2"><button onClick={() => swapAct(`/swaps/${x.id}/respond`, { action: 'accept' })} className="rounded-full bg-brand px-3 py-1 text-white">Accept</button>
+                    <button onClick={() => swapAct(`/swaps/${x.id}/respond`, { action: 'decline' })} className="rounded-full border-2 border-brand px-3 py-1">Decline</button></div></div>))}
+              {outgoing
+                ? <p className="mt-2">Waiting for <b>{outgoing.to}</b> to answer your swap request. <button onClick={() => swapAct(`/swaps/${outgoing.id}/respond`, { action: 'cancel' })} className="underline">Cancel</button></p>
+                : <button onClick={() => setDlg('swap')} disabled={!swapCandidates.length} className="mt-2 rounded-full border-2 border-brand px-4 py-1 hover:bg-white disabled:opacity-50">Ask to swap turns</button>}
+              {swapMsg && <p role="alert" className="mt-2 text-red-700">{swapMsg}</p>}</div>)}
           {err && <p role="alert" className="mt-3 text-red-700">{err}</p>}
         </div>
         <div>
@@ -263,16 +303,25 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
       </div>
 
       {dlg === 'audit' && <AuditModal lobbyId={lobby.id} onClose={() => setDlg(null)} />}
-                {dlg === 'pay' && receiver && (
-        <Shell title={`Pay ${receiver.name}`} onClose={() => setDlg(null)}>
+                      {dlg === 'pay' && payTo && (
+        <Shell title={`Pay ${payTo.name}`} onClose={() => setDlg(null)}>
           <div className="flex flex-col items-center gap-3 text-center">
             {link
               ? <Qr value={`${window.location.origin}${import.meta.env.BASE_URL}pay?t=${link}`} size={220} />
               : <div className="flex h-[236px] w-[236px] items-center justify-center bg-black/5 p-4 text-sm">{payErr || 'Preparing…'}</div>}
-            <p className="text-2xl font-semibold">Turn #{lobby.round + 1} · {peso(lobby.payment)}</p>
+            <p className="text-2xl font-semibold">Turn #{payRound + 1} · {peso(lobby.payment)}</p>
+            {payLate && <p className="text-sm font-semibold text-red-700">+ {peso(payLate.fee)} late fee ({payLate.days} day{payLate.days === 1 ? '' : 's'} late). Total {peso(lobby.payment + payLate.fee)}</p>}
             <p className="text-sm">Scan this QR with your phone and press “Yes”. No login needed. It will show here automatically.</p>
             {link && <a href={`${import.meta.env.BASE_URL}pay?t=${link}`} target="_blank" rel="noreferrer" className="text-sm underline">Or open it on this device</a>}</div>
           <div className="mt-6 flex justify-end gap-3"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Close</button></div>
+        </Shell>)}
+      {dlg === 'swap' && (
+        <Shell title="Swap turns" onClose={() => setDlg(null)}>
+          <p className="text-sm">You are turn #{myIdx + 1}. Pick a member to swap payout dates with. They have to accept, and only turns that have not started yet can be swapped.</p>
+          <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">{swapCandidates.map((m) => (
+            <li key={m.id} className="flex items-center justify-between gap-3 rounded-full border-2 border-brand px-4 py-1.5"><span>#{m.i + 1} {m.name}</span>
+              <button onClick={async () => { await swapAct(`/lobbies/${lobby.id}/swaps`, { toUserId: m.id }); setDlg(null); }} className="rounded-full bg-brand px-4 py-1 text-white">Ask</button></li>))}</ul>
+          <div className="mt-5 text-right"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Close</button></div>
         </Shell>)}
       {recap && finished && <Recap lobby={lobby} me={me} onGone={onGone} />}
     </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { DeleteLobbyModal, EditLobbyModal } from '../components/LobbyAdminModals';
+import { downloadAuditReport } from '../report';
 
 const Page = ({ title, children, right }) => (
   <div><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h1 className="font-head text-5xl text-deep">{title}</h1>{right}</div>{children}</div>
@@ -67,9 +68,15 @@ export function ManageLobbies() {
 export function AuditLog() {
   const [q, setQ] = useState(''); const [rows, setRows] = useState([]); const [err, setErr] = useState('');
   const load = useCallback(() => api('/admin/audit?q=' + encodeURIComponent(q)).then(setRows).catch((e) => setErr(e.message)), [q]);
-  useDebounced(load);
+   useDebounced(load);
+  const [busy, setBusy] = useState(false);
+  const download = async () => {       // the report holds up to the latest 1000 entries that match the search
+    setBusy(true); setErr('');
+    try { downloadAuditReport(await api('/admin/audit?limit=1000&q=' + encodeURIComponent(q)), q); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
   return (
-    <Page title="Audit Log" right={<Search value={q} onChange={setQ} ph="Search action, email or id" />}>
+    <Page title="Audit Log" right={<span className="flex flex-wrap items-center gap-3"><Search value={q} onChange={setQ} ph="Search action, email or id" />
+      <button onClick={download} disabled={busy} className="rounded-full bg-brand px-6 py-2 font-semibold text-white hover:bg-deep disabled:opacity-60">{busy ? 'Preparing…' : '⬇ Download report'}</button></span>}>
       <Err msg={err} />
       <Table head={['When', 'Who', 'Action', 'Target', 'Details']} empty={!rows.length}>
         {rows.map((r) => (

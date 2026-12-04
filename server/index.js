@@ -26,6 +26,8 @@ const must = ({ data, error }) => { if (error) throw httpErr(500, error.message)
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch((e) => res.status(e.status || 500).json({ error: e.message }));
 const nameOf = (p) => (p ? `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.email || '' : '');
 const FREQ = { Weekly: 7, 'Bi-weekly': 14, Monthly: 30 };
+const LATE_PCT = +process.env.LATE_FEE_PERCENT || 5;     // late fee = this % of the payment for every day a turn payment is overdue (capped at 50%)
+const lateFee = (payment, days) => Math.min(Math.ceil((payment * LATE_PCT / 100) * days), Math.ceil(payment / 2));
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const fmt = (d) => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 const validDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
@@ -56,7 +58,7 @@ const admin = (handler) => [authMw, adminOnly, wrap(handler)];
 
 // ---------- lobby shaping ----------
 const DEPOSIT_HOURS = +process.env.DEPOSIT_HOURS || 24;   // how long members have to pay their deposit after the creator presses Start
-const SELECT = '*, creator:profiles!creator_id(first_name,last_name,avatar_url), lobby_members(joined_at,user_id,position,dismissed,deposit_paid,profile:profiles(first_name,last_name,email)), contributions(round,payer_id)';
+const SELECT = '*, creator:profiles!creator_id(first_name,last_name,avatar_url), lobby_members(joined_at,user_id,position,dismissed,deposit_paid,profile:profiles(first_name,last_name,email)), contributions(round,payer_id,late_fee)';
 // A lobby is in one of three phases: waiting room (started = false), running (started, status 'open'), finished (status 'finished').
 // Before the start there is no payout order yet: it is randomized (creator included) by POST /lobbies/:id/start.
 const shape = (l) => {
@@ -71,6 +73,13 @@ const shape = (l) => {
   const depositing = !started && !finished && !!l.deposit_deadline;      // the creator pressed Start: deposits are being collected
   const contribs = l.contributions || [];
   const paidIds = contribs.filter((c) => c.round === round).map((c) => c.payer_id);
+    const DAY = 864e5, late = [];      // overdue payments: a turn's payment is due by the end of its payout date
+  if (started && !finished) for (let r = 0; r < n && r <= round; r++) {
+    const dueEnd = start + r * step + DAY;
+    if (Date.now() <= dueEnd) continue;
+    const days = Math.max(1, Math.ceil((Date.now() - dueEnd) / DAY));
+    ms.forEach((m, i) => { if (i !== r && !contribs.some((c) => c.round === r && c.payer_id === m.user_id)) late.push({ round: r, userId: m.user_id, name: members[i], to: members[r], toId: ms[r].user_id, days, fee: lateFee(l.payment, days) }); });
+  }
   const order = started || finished ? ms.map((m, i) => ({ position: i + 1, name: members[i], userId: m.user_id, payoutDate: iso(start + i * step),
     paid: contribs.filter((c) => c.round === i).length })) : [];
   return { id: l.id, name: l.name, creator: nameOf(l.creator) || 'Admin', creatorId: l.creator_id, creatorPicture: l.creator?.avatar_url || null, payment: l.payment, frequency: l.frequency,
@@ -188,9 +197,33 @@ const buildPatch = (b, l, { admin }) => {
 };
 
 // ---------- me ----------
-app.get('/api/me', authMw, wrap(async (req, res) => { const p = req.user;
-  res.json({ id: p.id, email: p.email, name: p.name, firstName: p.first_name, lastName: p.last_name, role: p.role, gender: p.gender, birthdate: p.birthdate,
-    age: age(p.birthdate), address: [p.address, p.city].filter(Boolean).join(', '), phone: p.phone, avatarUrl: p.avatar_url }); }));
+const meShape = (p) => ({ id: p.id, email: p.email, name: nameOf(p), firstName: p.first_name, lastName: p.last_name, role: p.role, gender: p.gender, birthdate: p.birthdate,
+  age: age(p.birthdate), address: [p.address, p.city].filter(Boolean).join(', '), street: p.address, city: p.city, phone: p.phone, avatarUrl: p.avatar_url });
+app.get('/api/me', authMw, wrap(async (req, res) => res.json(meShape(req.user))));
+// edit your own profile (also used to save the picture chosen on the sign-up page)
+app.patch('/api/me', authMw, wrap(async (req, res) => {
+  const b = req.body || {}, patch = {};
+  const text = (k, col, max) => { if (b[k] !== undefined) patch[col] = String(b[k] ?? '').trim().slice(0, max) || null; };
+  text('firstName', 'first_name', 50); text('lastName', 'last_name', 50); text('gender', 'gender', 20); text('address', 'address', 200); text('city', 'city', 80); text('phone', 'phone', 30);
+  if (b.firstName !== undefined && !patch.first_name) throw httpErr(400, 'First name is required.');
+  if (b.lastName !== undefined && !patch.last_name) throw httpErr(400, 'Last name is required.');
+  if (b.birthdate !== undefined) { if (b.birthdate && !validDate(b.birthdate)) throw httpErr(400, 'Invalid birthdate.'); patch.birthdate = b.birthdate || null; }
+  if (b.avatarUrl !== undefined) {
+    if (b.avatarUrl && !(typeof b.avatarUrl === 'string' && b.avatarUrl.startsWith('data:image/') && b.avatarUrl.length < 7e5)) throw httpErr(400, 'That picture is invalid or too large.');
+    patch.avatar_url = b.avatarUrl || null;
+  }
+  if (!Object.keys(patch).length) throw httpErr(400, 'Nothing to update.');
+  const { data, error } = await db.from('profiles').update(patch).eq('id', req.user.id).select('*').maybeSingle();
+  if (error) throw httpErr(500, error.message);
+  res.json(meShape(data));
+}));
+// public: lets the login page say "Incorrect password" (account exists) or "Invalid email" (no such account)
+app.get('/api/auth/email-exists', wrap(async (req, res) => {
+  const email = String(req.query.email || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return res.json({ exists: false });
+  const p = must(await db.from('profiles').select('id').eq('email', email).maybeSingle());
+  res.json({ exists: !!p });
+}));
 
 // ---------- lobbies ----------
 app.get('/api/lobbies', wrap(async (req, res) => {
@@ -262,7 +295,28 @@ app.post('/api/lobbies/:id/pay', authMw, wrap(async (req, res) => {
   res.json({ sessionId: r.id, checkoutUrl: r.url });
 }));
 // ---------- no-login turn payment links (QR) ----------
-// The QR is generated inside the payer's own logged-in session, so the token names exactly who is paying, which lobby and which turn.
+// ---------- turn payments (with the late fee when a turn is overdue) ----------
+const turnCheck = (l, uid, round) => {
+  if (!l || !l.memberIds.includes(uid)) throw httpErr(404, "You're not in this lobby.");
+  if (!l.started || l.status !== 'open') throw httpErr(400, 'Payments open once the match has started.');
+  if (!Number.isInteger(round) || round < 0 || round > l.round) throw httpErr(400, 'That turn is not open for payment.');
+  if (l.memberIds.indexOf(uid) === round) throw httpErr(400, 'That turn is yours to receive, so there is nothing to pay.');
+  const late = l.late.find((x) => x.userId === uid && x.round === round);
+  return { paid: l.contribs.some(([r, p]) => r === round && p === uid), fee: late?.fee || 0, days: late?.days || 0 };
+};
+const recordTurn = async (req, l, uid, round) => {
+  const { paid, fee, days } = turnCheck(l, uid, round);
+  if (paid) throw httpErr(409, 'Already paid for that turn.');
+  must(await db.from('contributions').upsert({ lobby_id: l.id, round, payer_id: uid, late_fee: fee }, { onConflict: 'lobby_id,round,payer_id', ignoreDuplicates: true }));
+  await audit(req, 'lobby.paid', 'lobby', l.id, { round: round + 1, to: l.order[round]?.name, ...(fee ? { fee, days } : {}) });
+};
+app.post('/api/lobbies/:id/paid', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  await recordTurn(req, l, req.user.id, req.body.round === undefined ? l?.round : +req.body.round);
+  res.json(await getLobby(l.id));
+}));
+
+// ---------- no-login turn payment links (QR) ----------
 const PAY_SECRET = process.env.PAY_LINK_SECRET || crypto.createHash('sha256').update('pay-link:' + SUPABASE_SERVICE_ROLE_KEY).digest('hex');
 const sigOf = (body) => crypto.createHmac('sha256', PAY_SECRET).update(body).digest('base64url');
 const signPay = (lobbyId, round, uid) => { const body = `${lobbyId}.${round}.${uid}.${Date.now() + 30 * 6e4}`; return `${Buffer.from(body).toString('base64url')}.${sigOf(body)}`; };
@@ -276,11 +330,75 @@ const readPay = (token) => {
   if (Date.now() > +exp) throw httpErr(410, 'This payment link has expired. Open a fresh QR from your lobby page.');
   return { lobbyId, round: +round, uid };
 };
-const checkTurn = (l, uid) => {
-  if (!l || !l.memberIds.includes(uid)) throw httpErr(404, "You're not in this lobby.");
-  if (!l.started || l.status !== 'open') throw httpErr(400, 'Payments open once the match has started.');
-  if (l.receiverId === uid) throw httpErr(400, "It's your turn to receive, so there's nothing to pay.");
+app.post('/api/lobbies/:id/pay-link', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  const round = req.body.round === undefined ? l?.round : +req.body.round;
+  if (turnCheck(l, req.user.id, round).paid) throw httpErr(400, 'You already paid that turn.');
+  res.json({ token: signPay(l.id, round, req.user.id) });
+}));
+app.get('/api/pay-link', wrap(async (req, res) => {
+  const { lobbyId, round, uid } = readPay(req.query.t);
+  const l = await getLobby(lobbyId);
+  const c = turnCheck(l, uid, round);
+  res.json({ lobbyName: l.name, lobbyId: l.id, payment: l.payment, round, receiver: l.order[round]?.name, payer: l.members[l.memberIds.indexOf(uid)], alreadyPaid: c.paid, fee: c.fee, daysLate: c.days });
+}));
+app.post('/api/pay-link', wrap(async (req, res) => {
+  const { lobbyId, round, uid } = readPay(req.body.t);
+  const l = await getLobby(lobbyId);
+  if (!turnCheck(l, uid, round).paid) {
+    const profile = must(await db.from('profiles').select('id,email').eq('id', uid).maybeSingle());
+    await recordTurn({ user: profile }, l, uid, round);
+  }
+  res.json({ ok: true });
+}));
+
+// ---------- swap payout turns ----------
+// Two members can swap turns while the match runs, as long as both turns have not started yet. The other member must accept.
+const swapCheck = (l, a, b) => {
+  if (!l || !l.memberIds.includes(a) || !l.memberIds.includes(b)) throw httpErr(404, 'Both members must be in this lobby.');
+  if (a === b) throw httpErr(400, 'Choose another member.');
+  if (!l.started || l.status !== 'open') throw httpErr(400, 'Turns can be swapped only while the match is running.');
+  if (l.memberIds.indexOf(a) <= l.round || l.memberIds.indexOf(b) <= l.round) throw httpErr(409, 'Only turns that have not started yet can be swapped.');
 };
+app.get('/api/lobbies/:id/swaps', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id);
+  if (!l || !l.memberIds.includes(req.user.id)) throw httpErr(404, "You're not in this lobby.");
+  const rows = must(await db.from('swap_requests').select('id,from_user,to_user').eq('lobby_id', l.id).eq('status', 'pending'));
+  const nm = (u) => l.members[l.memberIds.indexOf(u)] || 'Former member', turn = (u) => l.memberIds.indexOf(u) + 1;
+  res.json(rows.filter((r) => r.from_user === req.user.id || r.to_user === req.user.id)
+    .map((r) => ({ id: r.id, fromId: r.from_user, toId: r.to_user, from: nm(r.from_user), to: nm(r.to_user), fromTurn: turn(r.from_user), toTurn: turn(r.to_user) })));
+}));
+app.post('/api/lobbies/:id/swaps', authMw, wrap(async (req, res) => {
+  const l = await getLobby(req.params.id), to = String(req.body.toUserId || '');
+  swapCheck(l, req.user.id, to);
+  const open = must(await db.from('swap_requests').select('id').eq('lobby_id', l.id).eq('status', 'pending').eq('from_user', req.user.id));
+  if (open.length) throw httpErr(409, 'You already have a swap request waiting. Cancel it first.');
+  must(await db.from('swap_requests').insert({ lobby_id: l.id, from_user: req.user.id, to_user: to }));
+  await audit(req, 'lobby.swap_request', 'lobby', l.id, { to: l.members[l.memberIds.indexOf(to)] });
+  res.status(201).json({ ok: true });
+}));
+app.post('/api/swaps/:id/respond', authMw, wrap(async (req, res) => {
+  const s = must(await db.from('swap_requests').select('*').eq('id', req.params.id).maybeSingle());
+  if (!s || s.status !== 'pending') throw httpErr(404, 'This swap request is no longer open.');
+  const action = req.body.action, now = new Date().toISOString();
+  const close = async (status) => must(await db.from('swap_requests').update({ status, resolved_at: now }).eq('id', s.id).eq('status', 'pending').select('id'));
+  if (action === 'cancel') {
+    if (s.from_user !== req.user.id) throw httpErr(403, 'Only the member who asked can cancel.');
+    await close('cancelled'); return res.json({ ok: true });
+  }
+  if (s.to_user !== req.user.id) throw httpErr(403, 'Only the member who was asked can answer.');
+  const l = await getLobby(s.lobby_id);
+  if (action === 'decline') { await close('declined'); await audit(req, 'lobby.swap_declined', 'lobby', s.lobby_id, { from: l?.members[l.memberIds.indexOf(s.from_user)] }); return res.json({ ok: true }); }
+  if (action !== 'accept') throw httpErr(400, 'Unknown action.');
+  swapCheck(l, s.from_user, s.to_user);
+  if (!(await close('accepted')).length) throw httpErr(409, 'This swap request is no longer open.');
+  const a = l.memberIds.indexOf(s.from_user) + 1, b = l.memberIds.indexOf(s.to_user) + 1;
+  try { must(await db.from('lobby_members').upsert([{ lobby_id: l.id, user_id: s.from_user, position: b }, { lobby_id: l.id, user_id: s.to_user, position: a }], { onConflict: 'lobby_id,user_id' })); }
+  catch (e) { await db.from('swap_requests').update({ status: 'pending', resolved_at: null }).eq('id', s.id); throw e; }
+  await db.from('swap_requests').update({ status: 'cancelled', resolved_at: now }).eq('lobby_id', l.id).eq('status', 'pending').or(`from_user.in.(${s.from_user},${s.to_user}),to_user.in.(${s.from_user},${s.to_user})`);
+  await audit(req, 'lobby.swap', 'lobby', l.id, { from: l.members[l.memberIds.indexOf(s.from_user)] });
+  res.json({ ok: true });
+}));
 // logged-in member asks for their personal link for the current turn
 app.post('/api/lobbies/:id/pay-link', authMw, wrap(async (req, res) => {
   const l = await getLobby(req.params.id);
@@ -394,16 +512,7 @@ app.delete('/api/lobbies/:id', authMw, wrap(async (req, res) => {
   await audit(req, 'lobby.delete', 'lobby', l.id, { name: l.name, members: l.members.length });
   res.json({ ok: true });
 }));
-// A member marks that they paid the current turn's receiver. The receiver sees the count; it drives the violet "your turn" ring.
-app.post('/api/lobbies/:id/paid', authMw, wrap(async (req, res) => {
-  const l = await getLobby(req.params.id);
-  if (!l || !l.memberIds.includes(req.user.id)) throw httpErr(404, "You're not in this lobby.");
-  if (!l.started || l.status !== 'open') throw httpErr(400, 'Payments open once the match has started.');
-  if (l.receiverId === req.user.id) throw httpErr(400, "It's your turn to receive, so there's nothing to pay.");
-  must(await db.from('contributions').upsert({ lobby_id: l.id, round: l.round, payer_id: req.user.id }, { onConflict: 'lobby_id,round,payer_id', ignoreDuplicates: true }));
-  await audit(req, 'lobby.paid', 'lobby', l.id, { round: l.round + 1, to: l.order[l.round]?.name });
-  res.json(await getLobby(l.id));
-}));
+
 // Per-room audit log, shown to the room's members (names only, no emails).
 app.get('/api/lobbies/:id/audit', authMw, wrap(async (req, res) => {
   const l = await getLobby(req.params.id);
@@ -411,8 +520,8 @@ app.get('/api/lobbies/:id/audit', authMw, wrap(async (req, res) => {
   if (!l.memberIds.includes(req.user.id) && req.user.role !== 'admin') throw httpErr(403, 'Only members can see the audit log.');
   const rows = must(await db.from('audit_logs').select('action,details,created_at,actor:profiles!actor_id(first_name,last_name)')
     .eq('target_type', 'lobby').eq('target_id', l.id).order('created_at', { ascending: false }).limit(100));
-  const SAFE = ['round', 'to', 'members', 'payment', 'name'];
-  res.json(rows.map((r) => ({ action: r.action, actor: nameOf(r.actor) || 'System', at: r.created_at,
+  const SAFE = ['round', 'to', 'from', 'fee', 'days', 'members', 'payment', 'name'];
+    res.json(rows.map((r) => ({ action: r.action, actor: nameOf(r.actor) || 'System', at: r.created_at,
     details: Object.fromEntries(Object.entries(r.details || {}).filter(([k]) => SAFE.includes(k))) })));
 }));
 
@@ -480,7 +589,7 @@ app.get('/api/admin/audit', ...admin(async (req, res) => {
   let q = db.from('audit_logs').select('*');
   const t = String(req.query.q || '').replace(/[^\w@.\- ]/g, '').trim();
   if (t) q = q.or(`action.ilike.%${t}%,actor_email.ilike.%${t}%,target_id.ilike.%${t}%`);
-  res.json(must(await q.order('created_at', { ascending: false }).limit(200)));
+  res.json(must(await q.order('created_at', { ascending: false }).limit(Math.min(+req.query.limit || 200, 1000))));
 }));
 // demo only: /api/sim-clock?days=7&key=YOUR_SIM_KEY   (days=0 returns to real time)
 app.get('/api/sim-clock', wrap(async (req, res) => {

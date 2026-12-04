@@ -27,6 +27,7 @@ export default function PayTurn() {
           : (<>
               <h1 className="font-head text-5xl text-deep">Pay {info.receiver}?</h1>
               <p className="mt-3 text-2xl font-semibold">Turn #{info.round + 1} · {peso(info.payment)}</p>
+              {info.fee > 0 && <p className="mt-1 font-semibold text-red-700">+ {peso(info.fee)} late fee ({info.daysLate} day{info.daysLate === 1 ? '' : 's'} late)<br />Total {peso(info.payment + info.fee)}</p>}
               <p className="mt-2 text-sm">{info.lobbyName} (#{info.lobbyId}) · paying as {info.payer}</p>
               {err && <p role="alert" className="mt-3 text-red-700">{err}</p>}
               <div className="mt-6 flex justify-center gap-3">
