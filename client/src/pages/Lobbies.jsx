@@ -87,8 +87,7 @@ export default function Lobbies({ admin = false }) {
               <div className="space-y-1 px-6 text-lg">
                 <p className="flex items-center gap-3 text-xl"><span className="truncate">Creator: {sel.creator}</span><Avatar size="h-10 w-10" src={sel.creatorPicture} /></p>
                 <p>Payment: P {sel.payment.toLocaleString()}</p><p>Frequency: {sel.frequency}</p></div>
-              <div className="mt-1 flex items-center justify-between gap-2 bg-white/15 px-6 py-2 text-lg"><span>Potential Max Payout: P{(sel.payment * sel.max).toLocaleString()}</span>
-                {admin && <span className="flex shrink-0 flex-wrap justify-end gap-2 text-sm">
+<div className="mt-1 flex items-center justify-between gap-2 px-6 py-2 text-lg">                {admin && <span className="flex shrink-0 flex-wrap justify-end gap-2 text-sm">
                   {sel.status === 'open' && !sel.started && !sel.depositing && <>
                     <button onClick={() => adminAct(sel, 'lock')} className="rounded-full bg-white/25 px-3 py-0.5 hover:bg-white/40">{sel.locked ? 'Unlock' : 'Lock'}</button>
                     <button onClick={() => adminAct(sel, 'start')} disabled={sel.members.length < 2} title={sel.members.length < 2 ? 'Needs at least 2 members' : undefined} className="rounded-full bg-emerald-700 px-3 py-0.5 hover:brightness-110 disabled:opacity-40">Start</button></>}

@@ -172,28 +172,28 @@ function Deposit({ lobby, me, setLobby, reload }) {
 function Recap({ lobby, me, onGone }) {
   const nav = useNavigate();
   const mine = lobby.me;
-  const leave = async () => { onGone(); try { await api(`/lobbies/${lobby.id}/leave`, { method: 'POST' }); } catch { /* closing the recap is all that matters */ } nav('/home'); };
+  const long = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const leave = async () => { onGone(); try { await api(`/lobbies/${lobby.id}/leave`, { method: 'POST' }); } catch { } nav('/home'); };
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/60 p-4">
-      <section role="dialog" aria-label="Paluwagan finished" style={bannerStyle(lobby)} className="grid w-full max-w-6xl gap-8 rounded-[3rem] border-2 border-brand p-8 text-white md:grid-cols-[1fr_1.1fr]">
-        <div className="flex flex-col">
-          <p className="flex items-center gap-3 text-lg"><Avatar size="h-12 w-12" src={lobby.creatorPicture} />{lobby.creator}<span className="ml-8 text-base">Room ID #{lobby.id}</span></p>
-          <h2 className="my-4 font-head text-7xl">{lobby.name}</h2>
-          <p className="font-hand text-xl">Frequency: {lobby.frequency.toUpperCase()} &nbsp; Payment: {peso(lobby.payment)} &nbsp; Payout: {peso(lobby.payout)}</p>
-          <p className="mt-6 text-lg">{lobby.description}</p>
-          {mine && <p className="mt-8 text-3xl">YOU - #{mine.position}<br /><span className="text-2xl">Payout Date: {us(mine.payoutDate)}</span></p>}
-          <p className="mt-auto pt-8 font-bold tracking-wide text-white/70">DEPOSIT WILL BE REFUNDED SHORTLY.</p>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-auto bg-ink/60 p-4">
+      <section role="dialog" aria-label="Paluwagan finished" style={bannerStyle(lobby)} className="grid h-[34rem] w-[72rem] max-w-none shrink-0 grid-cols-[1fr_1.1fr] gap-8 overflow-hidden rounded-[3rem] border-2 border-brand p-8 text-white">
+        <div className="flex min-h-0 flex-col">
+          <p className="flex items-center gap-3 text-lg"><Avatar size="h-12 w-12" src={lobby.creatorPicture} /><span className="truncate">{lobby.creator}</span><span className="ml-auto shrink-0 text-base">Room ID #{lobby.id}</span></p>
+          <h2 className="my-3 line-clamp-2 break-words font-head text-6xl leading-tight">{lobby.name}</h2>
+          <p className="font-hand text-xl">{lobby.frequency.toUpperCase()} &nbsp;·&nbsp; Payment: {peso(lobby.payment)} &nbsp;·&nbsp; Payout: {peso(lobby.payout)}</p>
+          <p className="mt-4 line-clamp-4 text-lg">{lobby.description}</p>
+          {mine && <p className="mt-auto text-3xl">YOU - #{mine.position}<br /><span className="text-2xl">Payout Date: {long(mine.payoutDate)}</span></p>}
+          <p className="mt-6 font-bold tracking-wide text-white/70">DEPOSIT WILL BE REFUNDED SHORTLY.</p>
         </div>
-        <div className="flex flex-col">
-          <h3 className="rounded-full bg-white/40 py-1 text-center font-display text-3xl text-deep">ORDER OF PAYOUT</h3>
-          <ul className="mt-3 max-h-[24rem] space-y-2 overflow-y-auto pr-2 text-deep">
-            {lobby.order.map((o) => (
-              <li key={o.position} className={`flex items-center gap-3 rounded-full border-2 border-white/70 px-5 py-1.5 ${o.userId === me.id ? 'bg-white' : 'bg-white/45'}`}>
-                <span className="w-8">{o.position}.</span><Avatar /><span className="flex-1">{o.name}</span><span>Payout Date: {us(o.payoutDate)}</span></li>))}
+        <div className="flex min-h-0 flex-col">
+          <h3 className="shrink-0 rounded-full bg-gray-500/60 py-1 text-center font-display text-3xl text-white">ORDER OF PAYOUT</h3>
+          <ul className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-2 text-deep">
+            {lobby.order.map((o) => (<li key={o.position} className={`flex items-center gap-3 rounded-full border-2 border-white/70 px-5 py-1.5 ${o.userId === me.id ? 'bg-white' : 'bg-white/45'}`}>
+              <span className="w-8">{o.position}.</span><Avatar size="h-8 w-8" src={o.picture} /><span className="flex-1 truncate">{o.name}</span><span className="shrink-0 text-sm">Payout Date: {us(o.payoutDate)}</span></li>))}
           </ul>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <button onClick={() => downloadLobbyReport(lobby)} className="rounded-full bg-white/35 py-3 font-semibold hover:bg-white/50">DOWNLOAD REPORTS</button>
-            <button onClick={leave} className="rounded-full bg-red-800 py-3 font-semibold hover:bg-red-900">Leave Now</button>
+          <div className="mt-4 grid shrink-0 grid-cols-2 gap-3">
+            <button onClick={() => downloadLobbyReport(lobby)} className="rounded-full bg-gray-500/70 py-3 font-semibold hover:bg-gray-500/90">DOWNLOAD REPORTS</button>
+            <button onClick={leave} className="rounded-full bg-red-700 py-3 font-semibold hover:bg-red-800">Leave Now</button>
           </div>
         </div>
       </section>

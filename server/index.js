@@ -241,6 +241,11 @@ app.post('/api/auth/signup-avatar', wrap(async (req, res) => {
 app.get('/api/lobbies', wrap(async (req, res) => {
   await sweep();
   const rows = must(await applyFilters(db.from('lobbies').select(SELECT).eq('is_public', true).eq('status', 'open').is('started_at', null), req.query).order('created_at', { ascending: false }));
+    const code = String(req.query.q || '').replace('#', '').trim().toUpperCase();
+  if (/^[0-9A-F]{4}$/.test(code) && !rows.some((r) => r.id === code)) {
+    const { data: priv } = await db.from('lobbies').select(SELECT).eq('id', code).eq('is_public', false).eq('status', 'open').is('started_at', null).maybeSingle();
+    if (priv) rows.unshift(priv);
+  }
   res.json(rows.map(shape));
 }));
 app.get('/api/lobbies/mine', authMw, wrap(async (req, res) => {
