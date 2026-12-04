@@ -224,14 +224,16 @@ app.get('/api/auth/email-exists', wrap(async (req, res) => {
   const p = must(await db.from('profiles').select('id').eq('email', email).maybeSingle());
   res.json({ exists: !!p });
 }));
-// public: saves the picture chosen on the sign-up page. Only works for a brand-new account that has no picture and is still unverified.
+
+// It only works while that account is still unverified, so nobody can change the picture of an existing account.
 app.post('/api/auth/signup-avatar', wrap(async (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase(), pic = req.body.avatarUrl;
-  if (!email || typeof pic !== 'string' || !pic.startsWith('data:image/') || pic.length >= 7e5) throw httpErr(400, 'Invalid picture.');
-  const p = must(await db.from('profiles').select('id,avatar_url,created_at').eq('email', email).maybeSingle());
-  if (!p || p.avatar_url || Date.now() - Date.parse(p.created_at) > 30 * 6e4) return res.json({ ok: false });
+  const { userId, avatarUrl: pic } = req.body || {};
+  if (!/^[0-9a-f-]{36}$/i.test(String(userId || ''))) throw httpErr(400, 'Invalid account.');
+  if (typeof pic !== 'string' || !pic.startsWith('data:image/') || pic.length >= 7e5) throw httpErr(400, 'That picture is invalid or too large.');
+  const p = must(await db.from('profiles').select('id').eq('id', userId).maybeSingle());
+  if (!p) return res.json({ ok: false, reason: 'no-profile' });
   const { data } = await db.auth.admin.getUserById(p.id);
-  if (!data?.user || data.user.email_confirmed_at) return res.json({ ok: false });
+  if (!data?.user || data.user.email_confirmed_at) return res.json({ ok: false, reason: 'already-verified' });
   must(await db.from('profiles').update({ avatar_url: pic }).eq('id', p.id));
   res.json({ ok: true });
 }));

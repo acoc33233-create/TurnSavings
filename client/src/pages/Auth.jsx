@@ -72,22 +72,41 @@ export function Signup() {
   const [sent, setSent] = useState('');
   const [note, setNote] = useState('');
   const [pic, setPic] = useState('');       // chosen profile picture (small data URL), shown as a preview
+  const [picWarn, setPicWarn] = useState('');
+  const [busy, setBusy] = useState(false);
   const { profile } = useAuth();
   useEffect(() => { if (profile) nav(goHome(profile), { replace: true }); }, [profile, nav]);
+  // Saves the sign-up picture on the server, tied to the NEW ACCOUNT'S ID. That way it no longer matters which browser or
+  // device opens the verification email. Retries a few times because the free Render server may still be waking up.
+  const savePicture = async (data) => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = data.session
+          ? await api('/me', { method: 'PATCH', body: { avatarUrl: pic } })                                      // email confirmation is off: already logged in
+          : await api('/auth/signup-avatar', { method: 'POST', body: { userId: data.user.id, avatarUrl: pic } });
+        return r.ok !== false;
+      } catch { await new Promise((done) => setTimeout(done, 3000)); }
+    }
+    return false;
+  };
   const submit = async (e) => {
-    e.preventDefault(); setErr('');
+    e.preventDefault(); setErr(''); setPicWarn('');
+    if (busy) return;
     if (!f.firstName || !f.lastName || !f.email || !f.password) return setErr('Fill in all required fields.');
     if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
     if (f.password !== f.confirmPassword) return setErr('Passwords do not match.');
-    // The account can't be edited before the email is verified, so the picture waits in this browser and is saved on the first login.
-    const picKey = 'pendingAvatar:' + f.email.trim().toLowerCase();
-    try { if (pic) localStorage.setItem(picKey, pic); else localStorage.removeItem(picKey); } catch { /* storage blocked: sign up without the picture */ }
-    const { data, error } = await supabase.auth.signUp({ email: f.email.trim(), password: f.password, options: { emailRedirectTo: redirectTo,
-      data: { first_name: f.firstName, last_name: f.lastName, gender: f.gender, birthdate: f.birthdate, address: f.address, city: f.city, phone: f.phone } } });
-    if (error) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr(error.message); }
-    if (data.user && data.user.identities?.length === 0) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr('That email is already registered. Try logging in.'); }
-        if (pic && !data.session) { try { await api('/auth/signup-avatar', { method: 'POST', body: { email: f.email.trim(), avatarUrl: pic } }); } catch { /* the saved copy in this browser is the fallback */ } }
-    if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
+    setBusy(true);
+    try {
+      // Backup copy: if the verification link is opened in this same browser, the picture is also applied on the first login (see auth.jsx).
+      const picKey = 'pendingAvatar:' + f.email.trim().toLowerCase();
+      try { if (pic) localStorage.setItem(picKey, pic); else localStorage.removeItem(picKey); } catch { /* storage blocked: sign up without the backup copy */ }
+      const { data, error } = await supabase.auth.signUp({ email: f.email.trim(), password: f.password, options: { emailRedirectTo: redirectTo,
+        data: { first_name: f.firstName, last_name: f.lastName, gender: f.gender, birthdate: f.birthdate, address: f.address, city: f.city, phone: f.phone } } });
+      if (error) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr(error.message); }
+      if (data.user && data.user.identities?.length === 0) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr('That email is already registered. Try logging in.'); }
+      if (pic && data.user && !(await savePicture(data))) setPicWarn("Your account was created, but we couldn't upload your picture right now. You can add it later from Profile → Edit profile.");
+      if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
+    } finally { setBusy(false); }
   };
   const pickPic = async (e) => {
     const file = e.target.files?.[0]; if (!file) return;
@@ -105,6 +124,7 @@ export function Signup() {
       <p className="mt-3">We sent a verification link to <b>{sent}</b>. Click it, then log in.</p>
       <button onClick={resend} className="mt-5 text-brand underline">Resend email</button>
       {note && <p role="status" className="mt-2 text-sm">{note}</p>}
+      {picWarn && <p role="status" className="mt-4 rounded-xl bg-gray-100 px-4 py-2 text-sm text-gray-700">{picWarn}</p>}
       <div><Link to="/login" className="btn mt-4 inline-block">Go to login</Link></div></div></Shell>);
   return (
     <Shell tall>
@@ -140,7 +160,7 @@ export function Signup() {
           <div className="mt-4"><Err msg={err} /></div>
           <div className="mt-8 flex justify-center gap-3">
             <button type="button" onClick={() => { setF(empty); setPic(''); }} className="rounded-full border-2 border-brand px-8 py-2 font-serif text-xl font-bold text-brand">Clear</button>
-            <button className="rounded-full bg-brand px-8 py-2 font-serif text-xl font-bold text-white hover:bg-deep">Create Account</button>
+            <button disabled={busy} className="rounded-full bg-brand px-8 py-2 font-serif text-xl font-bold text-white hover:bg-deep disabled:opacity-60">{busy ? 'Creating account…' : 'Create Account'}</button>
           </div>
         </div>
       </form>
