@@ -130,11 +130,16 @@ export function Signup() {
           <H>Account Information</H>
           <div className="flex flex-wrap items-start gap-6">
             <div className="min-w-[16rem] flex-1 space-y-4">{I('password', 'Password', 'password')}{I('confirmPassword', 'Confirm password', 'password')}</div>
-            <label className="flex h-40 w-40 cursor-pointer items-center justify-center bg-gray-300 p-3 text-center text-gray-700">Click to add picture<br />*Optional<input type="file" accept="image/*" className="hidden" /></label>
-          </div>
+            <div className="text-center">
+              <label className="relative flex h-40 w-40 cursor-pointer items-center justify-center overflow-hidden bg-gray-300 text-center text-gray-700">
+                {pic ? <img src={pic} alt="Your profile picture" className="h-full w-full object-cover" /> : <span className="p-3">Click to add picture<br />*Optional</span>}
+                <input type="file" accept="image/*" className="hidden" onChange={pickPic} /></label>
+              {pic && <button type="button" onClick={() => setPic('')} className="mt-1 text-sm text-brand underline">Remove picture</button>}
+            </div>
+                      </div>
           <div className="mt-4"><Err msg={err} /></div>
           <div className="mt-8 flex justify-center gap-3">
-            <button type="button" onClick={() => setF(empty)} className="rounded-full border-2 border-brand px-8 py-2 font-serif text-xl font-bold text-brand">Clear</button>
+            <button type="button" onClick={() => { setF(empty); setPic(''); }} className="rounded-full border-2 border-brand px-8 py-2 font-serif text-xl font-bold text-brand">Clear</button>
             <button className="rounded-full bg-brand px-8 py-2 font-serif text-xl font-bold text-white hover:bg-deep">Create Account</button>
           </div>
         </div>

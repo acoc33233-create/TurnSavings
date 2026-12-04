@@ -149,8 +149,7 @@ function Deposit({ lobby, me, setLobby, reload }) {
             <p className="mt-3 text-lg font-semibold">Deposits paid</p>
             <p className="mt-2 text-sm">Deadline in <b><Countdown to={lobby.depositDeadline} onDone={reload} /></b></p>
           </div>
-          <button onClick={() => { setPayRound(lobby.round); setDlg('pay'); }} disabled={iPaid} className="mt-4 w-full rounded-[1.5rem] bg-deep/80 py-3 font-display text-2xl text-white hover:bg-deep disabled:cursor-default disabled:opacity-60">
-            {iPaid ? 'Deposit paid' : `Pay deposit ${peso(lobby.payment)}`}</button>
+<button onClick={() => setDlg('pay')} disabled={iPaid} className="mt-4 w-full rounded-[1.5rem] bg-deep/80 py-3 font-display text-2xl text-white hover:bg-deep disabled:cursor-default disabled:opacity-60">            {iPaid ? 'Deposit paid' : `Pay deposit ${peso(lobby.payment)}`}</button>
           {iPaid && <p className="mt-2 text-center text-sm">Waiting for the others. The match begins once everyone has paid or the time is up.</p>}
         </div>
         <div>
@@ -209,10 +208,7 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
     const [payRound, setPayRound] = useState(0);        // which turn the Pay window is for: the current one, or an overdue one
   const [swaps, setSwaps] = useState([]), [swapMsg, setSwapMsg] = useState('');
     const [link, setLink] = useState(''), [payErr, setPayErr] = useState('');
-      useEffect(() => {
-    if (dlg !== 'pay') { setLink(''); setPayErr(''); return; }
-    api(`/lobbies/${lobby.id}/pay-link`, { method: 'POST' }).then((d) => setLink(d.token)).catch((e) => setPayErr(e.message));
-  }, [dlg, lobby.id]);
+
   const finished = lobby.status === 'finished';
   const n = lobby.members.length, owed = n - 1;
   const mineRow = lobby.order.find((o) => o.userId === me.id);

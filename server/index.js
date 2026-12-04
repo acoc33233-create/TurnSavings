@@ -87,8 +87,8 @@ const shape = (l) => {
     status: l.status, locked: !!l.locked, depositing, depositDeadline: depositing ? l.deposit_deadline : null, depositHours: DEPOSIT_HOURS,
     depositPaidIds: ms.filter((m) => m.deposit_paid).map((m) => m.user_id), started, startedAt: l.started_at, finishedAt: l.finished_at, createdAt: Date.parse(l.created_at),
     members, memberIds: ms.map((m) => m.user_id), payout: l.payment * Math.max(0, n - 1), nextPayment: iso(start + (started ? round : 0) * step), order,
-    round, completed: finished ? n : started ? round : 0, paid: started ? paidIds.length : 0, paidIds: started ? paidIds : [],
-    receiverId: started ? order[round]?.userId || null : null, contribs: contribs.map((c) => [c.round, c.payer_id]) };
+    late, lateFeePercent: LATE_PCT, round, completed: finished ? n : started ? round : 0, paid: started ? paidIds.length : 0, paidIds: started ? paidIds : [],
+        receiverId: started ? order[round]?.userId || null : null, contribs: contribs.map((c) => [c.round, c.payer_id]) };
 };
 const getLobby = async (id) => { const l = must(await db.from('lobbies').select(SELECT).eq('id', id).maybeSingle()); return l ? shape(l) : null; };
 const lobbiesByIds = async (ids, status) => {
@@ -399,32 +399,7 @@ app.post('/api/swaps/:id/respond', authMw, wrap(async (req, res) => {
   await audit(req, 'lobby.swap', 'lobby', l.id, { from: l.members[l.memberIds.indexOf(s.from_user)] });
   res.json({ ok: true });
 }));
-// logged-in member asks for their personal link for the current turn
-app.post('/api/lobbies/:id/pay-link', authMw, wrap(async (req, res) => {
-  const l = await getLobby(req.params.id);
-  checkTurn(l, req.user.id);
-  if (l.paidIds.includes(req.user.id)) throw httpErr(400, 'You already paid this turn.');
-  res.json({ token: signPay(l.id, l.round, req.user.id) });
-}));
-// public: what the scanned page shows
-app.get('/api/pay-link', wrap(async (req, res) => {
-  const { lobbyId, round, uid } = readPay(req.query.t);
-  const l = await getLobby(lobbyId);
-  checkTurn(l, uid);
-  if (l.round !== round) throw httpErr(409, 'This QR code is for a different turn. Open the current one from your lobby page.');
-  res.json({ lobbyName: l.name, lobbyId: l.id, payment: l.payment, round, receiver: l.order[round]?.name, payer: l.members[l.memberIds.indexOf(uid)], alreadyPaid: l.paidIds.includes(uid) });
-}));
-// public: the payer pressed Yes
-app.post('/api/pay-link', wrap(async (req, res) => {
-  const { lobbyId, round, uid } = readPay(req.body.t);
-  const l = await getLobby(lobbyId);
-  checkTurn(l, uid);
-  if (l.round !== round) throw httpErr(409, 'This QR code is for a different turn. Open the current one from your lobby page.');
-  must(await db.from('contributions').upsert({ lobby_id: l.id, round, payer_id: uid }, { onConflict: 'lobby_id,round,payer_id', ignoreDuplicates: true }));
-  const profile = must(await db.from('profiles').select('id,email').eq('id', uid).maybeSingle());
-  await audit({ user: profile }, 'lobby.paid', 'lobby', l.id, { round: round + 1, to: l.order[round]?.name });
-  res.json({ ok: true });
-}));
+
 // The page polls this; the deposit is only recorded after HitPay reports the payment as completed.
 app.post('/api/payments/:id/verify', authMw, wrap(async (req, res) => {
   const p = must(await db.from('payment_requests').select('*').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle());
