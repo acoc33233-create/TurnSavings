@@ -5,9 +5,9 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { asset, resizeImage } from '../lib';
 
-
 const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}login`; // must be in Supabase > Auth > URL Configuration > Redirect URLs
 const goHome = (p) => (p.role === 'admin' ? '/admin' : '/home');
+// public/ files must go through the Vite base path (/TurnSavings/), otherwise they 404 on GitHub Pages
 const bgStyle = () => ({ backgroundImage: `linear-gradient(rgba(250,240,255,.6),rgba(250,240,255,.6)), url('${asset('piggy.jpg')}'), linear-gradient(135deg,#F3E6F8,#E0CBE6)` });
 const Shell = ({ children, tall }) => (
   <div style={bgStyle()} className={`min-h-screen bg-cover bg-fixed bg-center ${tall ? 'py-10' : 'flex items-center'}`}>{children}</div>
@@ -28,7 +28,7 @@ export function Login() {
     if (!error) return;
     const notConfirmed = error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message);
     setUnconfirmed(notConfirmed);
-        if (notConfirmed) return setErr('Please verify your email first. Check your inbox for the link.');
+    if (notConfirmed) return setErr('Please verify your email first. Check your inbox for the link.');
     if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
       try {      // Supabase gives the same answer for both cases, so ask our server whether the account exists
         const { exists } = await api('/auth/email-exists?email=' + encodeURIComponent(f.email.trim()));
@@ -42,16 +42,15 @@ export function Login() {
     setErr(''); setInfo(error ? error.message : 'Verification email sent. Check your inbox.');
   };
   return (
-    <div className="relative min-h-screen overflow-hidden bg-cover bg-center"
-      style={bgStyle()}>
+    <div className="relative min-h-screen overflow-hidden bg-cover bg-center" style={bgStyle()}>
       <div className="absolute inset-y-0 left-[8vw] flex items-start pt-[10vh] md:items-center md:pt-0">
         <h1 className="login-fade font-head text-[20vw] leading-[0.9] text-deep md:text-[11vw]">Turn<br />Savings</h1>
       </div>
       <form onSubmit={submit} className="login-panel flex flex-col justify-center bg-brand/60 px-[6vw]">
         <div className="login-fade mx-auto w-full max-w-md space-y-4">
           <h2 className="mb-6 border-b-2 border-white pb-4 text-center font-serif text-3xl font-bold text-white md:text-4xl">Login to Continue</h2>
-          <input className="field !bg-white" type="email" placeholder="Email address" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
-          <input className="field !bg-white" type="password" placeholder="Password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
+          <input className="field !bg-white" type="email" autoComplete="email" placeholder="Email address" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
+          <input className="field !bg-white" type="password" autoComplete="current-password" placeholder="Password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
           <Err msg={err} />
           {unconfirmed && <button type="button" onClick={resend} className="w-full text-center text-sm text-white underline">Resend verification email</button>}
           {info && <p role="status" className="rounded-xl bg-white/80 px-4 py-2 text-sm text-deep">{info}</p>}
@@ -72,7 +71,7 @@ export function Signup() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const [sent, setSent] = useState('');
   const [note, setNote] = useState('');
-    const [pic, setPic] = useState('');
+  const [pic, setPic] = useState('');       // chosen profile picture (small data URL), shown as a preview
   const { profile } = useAuth();
   useEffect(() => { if (profile) nav(goHome(profile), { replace: true }); }, [profile, nav]);
   const submit = async (e) => {
@@ -80,7 +79,7 @@ export function Signup() {
     if (!f.firstName || !f.lastName || !f.email || !f.password) return setErr('Fill in all required fields.');
     if (f.password.length < 8) return setErr('Password must be at least 8 characters.');
     if (f.password !== f.confirmPassword) return setErr('Passwords do not match.');
-      // The account can't be edited before the email is verified, so the picture waits in this browser and is saved on the first login.
+    // The account can't be edited before the email is verified, so the picture waits in this browser and is saved on the first login.
     const picKey = 'pendingAvatar:' + f.email.trim().toLowerCase();
     try { if (pic) localStorage.setItem(picKey, pic); else localStorage.removeItem(picKey); } catch { /* storage blocked: sign up without the picture */ }
     const { data, error } = await supabase.auth.signUp({ email: f.email.trim(), password: f.password, options: { emailRedirectTo: redirectTo,
@@ -89,16 +88,16 @@ export function Signup() {
     if (data.user && data.user.identities?.length === 0) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr('That email is already registered. Try logging in.'); }
     if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
   };
-    const pickPic = async (e) => {
-      const file = e.target.files?.[0]; if (!file) return;
-      try { setPic(await resizeImage(file, 320)); setErr(''); } catch { setErr('That file could not be read as an image.'); }
-      e.target.value = '';
-    };
+  const pickPic = async (e) => {
+    const file = e.target.files?.[0]; if (!file) return;
+    try { setPic(await resizeImage(file, 320)); setErr(''); } catch { setErr('That file could not be read as an image.'); }
+    e.target.value = '';
+  };
   const resend = async () => {
     const { error } = await supabase.auth.resend({ type: 'signup', email: sent, options: { emailRedirectTo: redirectTo } });
     setNote(error ? error.message : 'Sent again. Check your inbox (and spam).');
   };
-  const I = (k, ph, type = 'text') => <input className="field !border-gray-500 !bg-white" type={type} placeholder={ph} aria-label={ph} value={f[k]} onChange={set(k)} />;
+  const I = (k, ph, type = 'text', ac) => <input className="field !border-gray-500 !bg-white" type={type} autoComplete={ac} placeholder={ph} aria-label={ph} value={f[k]} onChange={set(k)} />;
   if (sent) return (
     <Shell tall><div className="mx-auto mt-16 max-w-md rounded-[3rem] bg-white p-10 text-center shadow-2xl">
       <p className="text-6xl">📧</p><h2 className="mt-4 font-serif text-3xl font-bold text-brand">Check your email</h2>
@@ -114,29 +113,29 @@ export function Signup() {
         <div className="px-10 pb-10">
           <H>Personal information</H>
           <div className="grid gap-4 md:grid-cols-2">
-            {I('firstName', 'First name')}{I('lastName', 'Last name')}
-            {I('email', 'Email address', 'email')}
+            {I('firstName', 'First name', 'text', 'given-name')}{I('lastName', 'Last name', 'text', 'family-name')}
+            {I('email', 'Email address', 'email', 'email')}
             <fieldset className="row-span-2 pl-6"><legend className="font-bold">Gender:</legend>
               {['Male', 'Female', 'Other'].map((g) => <label key={g} className="flex items-center gap-2 font-semibold"><input type="radio" name="gender" checked={f.gender === g} onChange={() => setF({ ...f, gender: g })} />{g}</label>)}
             </fieldset>
-            {I('birthdate', 'Birthdate', 'date')}
+            {I('birthdate', 'Birthdate', 'date', 'bday')}
           </div>
           <H>Contact Information</H>
-          {I('address', 'Enter your full address')}
+          {I('address', 'Enter your full address', 'text', 'street-address')}
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <select className="field !border-gray-500 !bg-white" aria-label="City" value={f.city} onChange={set('city')}><option value="">City</option><option>Obando</option><option>Malolos</option><option>Quezon City</option><option>Caloocan</option></select>
-            {I('phone', '09XX XXX XXXX', 'tel')}
+            {I('phone', '09XX XXX XXXX', 'tel', 'tel')}
           </div>
           <H>Account Information</H>
           <div className="flex flex-wrap items-start gap-6">
-            <div className="min-w-[16rem] flex-1 space-y-4">{I('password', 'Password', 'password')}{I('confirmPassword', 'Confirm password', 'password')}</div>
+            <div className="min-w-[16rem] flex-1 space-y-4">{I('password', 'Password', 'password', 'new-password')}{I('confirmPassword', 'Confirm password', 'password', 'new-password')}</div>
             <div className="text-center">
               <label className="relative flex h-40 w-40 cursor-pointer items-center justify-center overflow-hidden bg-gray-300 text-center text-gray-700">
                 {pic ? <img src={pic} alt="Your profile picture" className="h-full w-full object-cover" /> : <span className="p-3">Click to add picture<br />*Optional</span>}
                 <input type="file" accept="image/*" className="hidden" onChange={pickPic} /></label>
               {pic && <button type="button" onClick={() => setPic('')} className="mt-1 text-sm text-brand underline">Remove picture</button>}
             </div>
-                      </div>
+          </div>
           <div className="mt-4"><Err msg={err} /></div>
           <div className="mt-8 flex justify-center gap-3">
             <button type="button" onClick={() => { setF(empty); setPic(''); }} className="rounded-full border-2 border-brand px-8 py-2 font-serif text-xl font-bold text-brand">Clear</button>
