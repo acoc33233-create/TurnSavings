@@ -224,7 +224,17 @@ app.get('/api/auth/email-exists', wrap(async (req, res) => {
   const p = must(await db.from('profiles').select('id').eq('email', email).maybeSingle());
   res.json({ exists: !!p });
 }));
-
+// public: saves the picture chosen on the sign-up page. Only works for a brand-new account that has no picture and is still unverified.
+app.post('/api/auth/signup-avatar', wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase(), pic = req.body.avatarUrl;
+  if (!email || typeof pic !== 'string' || !pic.startsWith('data:image/') || pic.length >= 7e5) throw httpErr(400, 'Invalid picture.');
+  const p = must(await db.from('profiles').select('id,avatar_url,created_at').eq('email', email).maybeSingle());
+  if (!p || p.avatar_url || Date.now() - Date.parse(p.created_at) > 30 * 6e4) return res.json({ ok: false });
+  const { data } = await db.auth.admin.getUserById(p.id);
+  if (!data?.user || data.user.email_confirmed_at) return res.json({ ok: false });
+  must(await db.from('profiles').update({ avatar_url: pic }).eq('id', p.id));
+  res.json({ ok: true });
+}));
 // ---------- lobbies ----------
 app.get('/api/lobbies', wrap(async (req, res) => {
   await sweep();

@@ -86,6 +86,7 @@ export function Signup() {
       data: { first_name: f.firstName, last_name: f.lastName, gender: f.gender, birthdate: f.birthdate, address: f.address, city: f.city, phone: f.phone } } });
     if (error) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr(error.message); }
     if (data.user && data.user.identities?.length === 0) { try { localStorage.removeItem(picKey); } catch { /* ignore */ } return setErr('That email is already registered. Try logging in.'); }
+        if (pic && !data.session) { try { await api('/auth/signup-avatar', { method: 'POST', body: { email: f.email.trim(), avatarUrl: pic } }); } catch { /* the saved copy in this browser is the fallback */ } }
     if (!data.session) setSent(f.email.trim()); // email confirmation is on: wait for the link
   };
   const pickPic = async (e) => {
