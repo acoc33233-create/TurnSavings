@@ -3,6 +3,13 @@ import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+// ---- simulation clock (demo only): shifts "now" on the server by a number of days ----
+let simOffset = (+process.env.SIM_DAYS || 0) * 864e5;
+const RealDate = Date;
+globalThis.Date = class extends RealDate {
+  constructor(...a) { if (a.length === 0) super(RealDate.now() + simOffset); else super(...a); }
+  static now() { return RealDate.now() + simOffset; }
+};
 
 const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY } = process.env;
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) { console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in server/.env'); process.exit(1); }
@@ -474,6 +481,13 @@ app.get('/api/admin/audit', ...admin(async (req, res) => {
   const t = String(req.query.q || '').replace(/[^\w@.\- ]/g, '').trim();
   if (t) q = q.or(`action.ilike.%${t}%,actor_email.ilike.%${t}%,target_id.ilike.%${t}%`);
   res.json(must(await q.order('created_at', { ascending: false }).limit(200)));
+}));
+// demo only: /api/sim-clock?days=7&key=YOUR_SIM_KEY   (days=0 returns to real time)
+app.get('/api/sim-clock', wrap(async (req, res) => {
+  if (!process.env.SIM_KEY || req.query.key !== process.env.SIM_KEY) throw httpErr(403, 'Not allowed.');
+  simOffset = Math.round(+req.query.days || 0) * 864e5;
+  lastSweep = 0;                       // run the deadline / finish checks right away
+  res.json({ now: new Date().toISOString(), offsetDays: simOffset / 864e5 });
 }));
 
 app.listen(process.env.PORT || 4000, () => console.log('API running on http://localhost:' + (process.env.PORT || 4000)));
