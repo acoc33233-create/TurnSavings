@@ -45,18 +45,18 @@ export default function About() {
 
   return (
     <div
-      className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[6cqw]"
+      className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[5.5cqw]"
       style={{ containerType: 'inline-size' }}
     >
       <style>{CSS}</style>
 
       {/* Hero Stage */}
-      <div className="relative" style={{ height: '56cqw' }}>
+      <div className="relative" style={{ height: '55cqw' }}>
         <h1
           className={`pointer-events-none absolute inset-x-0 top-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${
             broken ? 'text-deep' : 'text-brand/80'
           }`}
-          style={{ fontSize: '18.5cqw', lineHeight: 0.88 }}
+          style={{ fontSize: '18.5cqw', lineHeight: 0.86 }}
         >
           ABOUT US
         </h1>
@@ -69,9 +69,9 @@ export default function About() {
             draggable={false}
             className={`absolute cursor-none ${hit ? 'pig-shake' : ''}`}
             style={{
-              left: '17cqw',
+              left: '17.5cqw',
               top: '7.5cqw',
-              width: '66cqw',
+              width: '65cqw',
               maxWidth: 'none',
             }}
           />
@@ -85,9 +85,9 @@ export default function About() {
               draggable={false}
               className="pig-burst pointer-events-none absolute"
               style={{
-                left: '1cqw',
-                top: '5cqw',
-                width: '98cqw',
+                left: '2.5cqw',
+                top: '2.2cqw',
+                width: '91cqw',
                 maxWidth: 'none',
               }}
             />
@@ -95,18 +95,18 @@ export default function About() {
             <div
               className="about-rise relative z-10 text-center"
               style={{
-                marginLeft: '36.5cqw',
-                paddingTop: '17.2cqw',
-                width: '49cqw',
+                marginLeft: '39.5cqw',
+                paddingTop: '18.6cqw',
+                width: '46cqw',
                 animationDelay: '.35s',
               }}
             >
-              <h2 className="font-head text-deep" style={f(2.45)}>
+              <h2 className="font-head leading-[1.05] text-deep" style={f(2.2)}>
                 Keep the Tradition. Lose the Risk.
               </h2>
               <p
-                className="mt-[1cqw] text-center font-hand leading-[1.32] text-deep"
-                style={f(1.58)}
+                className="mt-[0.75cqw] text-center font-hand leading-[1.24] text-deep/90"
+                style={f(1.42)}
               >
                 As Filipinos, we know the power of <i>paluwagan</i>. Pooling
                 weekly or monthly contributions with a group is one of the best
@@ -115,8 +115,8 @@ export default function About() {
                 early and stops contributing.
               </p>
               <p
-                className="mt-[1.1cqw] font-bold leading-tight text-deep"
-                style={f(1.5)}
+                className="mt-[0.85cqw] font-bold leading-[1.12] text-deep"
+                style={f(1.32)}
               >
                 by: Ralph Yan
                 <br />
