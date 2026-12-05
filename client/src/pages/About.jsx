@@ -43,20 +43,48 @@ export default function About() {
 
   const f = (n) => ({ fontSize: `${n}cqw` });
 
+  // =========================================================================
+  // SIZING CONTROLS — Adjust these numbers to enlarge or shrink elements
+  // =========================================================================
+  const SIZE = {
+    containerMaxWidth: '1300px', // Overall stage width
+    heroHeight: '58cqw', // Height of the ABOUT US + pig area
+    titleFont: 20.5, // "ABOUT US" font size in cqw
+    wholePigWidth: 80, // Whole pig width in cqw
+    wholePigTop: 8.5, // Whole pig vertical offset in cqw
+    brokenPigWidth: 94, // Broken pig width in cqw
+    brokenPigTop: 2.5, // Broken pig vertical offset in cqw
+    storyLeft: 33, // Story text block left offset in cqw (26 = dead-center for width: 48)
+    storyTop: 15.5, // Story text block top padding in cqw
+    storyWidth: 48, // Story text block width in cqw
+    storyHeading: 2.45, // "Keep the Tradition. Lose the Risk." font size in cqw
+    storyBody: 1.55, // Story paragraph font size in cqw
+    storyAuthor: 1.45, // "by: Ralph Yan / BSIT-3A" font size in cqw
+    cardsTopMargin: '5cqw', // Extra top spacing so cards appear only when scrolled
+    cardsWidth: 96, // Bottom 2-card grid width in cqw
+    cardsHeight: 28, // Bottom 2-card grid height in cqw
+    cardsGap: 2.6, // Gap between left and right cards in cqw
+    promptFont: 2.75, // "click the pig to reveal" font size in cqw
+    cardHeading: 2.55, // "AND THIS WEBSITE" / "SOLVES IT BY:" font size in cqw
+    cardListFont: 1.32, // Bullet list font size in cqw
+    hammerWidth: '275px', // Custom hammer cursor width
+  };
+  // =========================================================================
+
   return (
     <div
-      className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[5.5cqw]"
-      style={{ containerType: 'inline-size' }}
+      className="relative left-1/2 w-[calc(100vw-2rem)] -translate-x-1/2 pb-[8cqw]"
+      style={{ maxWidth: SIZE.containerMaxWidth, containerType: 'inline-size' }}
     >
       <style>{CSS}</style>
 
       {/* Hero Stage */}
-      <div className="relative" style={{ height: '55cqw' }}>
+      <div className="relative" style={{ height: SIZE.heroHeight }}>
         <h1
           className={`pointer-events-none absolute inset-x-0 top-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${
             broken ? 'text-deep' : 'text-brand/80'
           }`}
-          style={{ fontSize: '18.5cqw', lineHeight: 0.86 }}
+          style={{ fontSize: `${SIZE.titleFont}cqw`, lineHeight: 0.86 }}
         >
           ABOUT US
         </h1>
@@ -69,9 +97,9 @@ export default function About() {
             draggable={false}
             className={`absolute cursor-none ${hit ? 'pig-shake' : ''}`}
             style={{
-              left: '17.5cqw',
-              top: '7.5cqw',
-              width: '65cqw',
+              left: `${(100 - SIZE.wholePigWidth) / 2}cqw`,
+              top: `${SIZE.wholePigTop}cqw`,
+              width: `${SIZE.wholePigWidth}cqw`,
               maxWidth: 'none',
             }}
           />
@@ -79,37 +107,37 @@ export default function About() {
 
         {broken && (
           <>
-            <div
-              className="pointer-events-none absolute inset-x-0 flex justify-center"
-              style={{ top: '2.2cqw' }}
-            >
-              <img
-                src={asset('pig-broken.png')}
-                alt=""
-                draggable={false}
-                className="pig-burst"
-                style={{
-                  width: '91cqw',
-                  maxWidth: 'none',
-                }}
-              />
-            </div>
+            <img
+              src={asset('pig-broken.png')}
+              alt=""
+              draggable={false}
+              className="pig-burst pointer-events-none absolute"
+              style={{
+                left: `${(100 - SIZE.brokenPigWidth) / 2}cqw`,
+                top: `${SIZE.brokenPigTop}cqw`,
+                width: `${SIZE.brokenPigWidth}cqw`,
+                maxWidth: 'none',
+              }}
+            />
 
             <div
               className="about-rise relative z-10 text-center"
               style={{
-                marginLeft: '41cqw',
-                paddingTop: '18.6cqw',
-                width: '46cqw',
+                marginLeft: `${SIZE.storyLeft}cqw`,
+                paddingTop: `${SIZE.storyTop}cqw`,
+                width: `${SIZE.storyWidth}cqw`,
                 animationDelay: '.35s',
               }}
             >
-              <h2 className="font-head leading-[1.05] text-deep" style={f(2.2)}>
+              <h2
+                className="font-head leading-[1.05] text-deep"
+                style={f(SIZE.storyHeading)}
+              >
                 Keep the Tradition. Lose the Risk.
               </h2>
               <p
-                className="mt-[0.75cqw] text-center font-hand leading-[1.24] text-deep/90"
-                style={f(1.42)}
+                className="mt-[0.8cqw] text-center font-hand leading-[1.25] text-deep/90"
+                style={f(SIZE.storyBody)}
               >
                 As Filipinos, we know the power of <i>paluwagan</i>. Pooling
                 weekly or monthly contributions with a group is one of the best
@@ -118,8 +146,8 @@ export default function About() {
                 early and stops contributing.
               </p>
               <p
-                className="mt-[0.85cqw] font-bold leading-[1.12] text-deep"
-                style={f(1.32)}
+                className="mt-[0.9cqw] font-bold leading-[1.12] text-deep"
+                style={f(SIZE.storyAuthor)}
               >
                 by: Ralph Yan
                 <br />
@@ -134,9 +162,10 @@ export default function About() {
       <div
         className="mx-auto grid grid-cols-2"
         style={{
-          width: '93cqw',
-          gap: '2.4cqw',
-          height: '25.5cqw',
+          marginTop: SIZE.cardsTopMargin,
+          width: `${SIZE.cardsWidth}cqw`,
+          gap: `${SIZE.cardsGap}cqw`,
+          height: `${SIZE.cardsHeight}cqw`,
         }}
       >
         <section
@@ -148,20 +177,26 @@ export default function About() {
           }}
         >
           {!broken ? (
-            <p className="text-center font-head text-deep" style={f(2.4)}>
+            <p
+              className="text-center font-head leading-[1.1] text-deep"
+              style={f(SIZE.promptFont)}
+            >
               click the pig to
               <br />
               reveal
             </p>
           ) : (
             <div className="about-rise" style={{ animationDelay: '.6s' }}>
-              <h3 className="text-center font-head text-deep" style={f(2.35)}>
+              <h3
+                className="text-center font-head text-deep"
+                style={f(SIZE.cardHeading)}
+              >
                 AND THIS WEBSITE
               </h3>
               <ul
                 className="list-disc leading-[1.26] text-deep"
                 style={{
-                  ...f(1.2),
+                  ...f(SIZE.cardListFont),
                   margin: '0.7cqw 0 0.7cqw',
                   paddingLeft: '1.8cqw',
                 }}
@@ -181,7 +216,10 @@ export default function About() {
                   share until the very last payout.
                 </li>
               </ul>
-              <h3 className="text-center font-head text-deep" style={f(2.35)}>
+              <h3
+                className="text-center font-head text-deep"
+                style={f(SIZE.cardHeading)}
+              >
                 SOLVES IT BY:
               </h3>
             </div>
@@ -219,7 +257,7 @@ export default function About() {
           style={{
             left: pos.x,
             top: pos.y,
-            width: '240px',
+            width: SIZE.hammerWidth,
             transformOrigin: '85% 90%',
             ...(hit ? {} : { transform: 'translate(-28%,-26%)' }),
           }}
