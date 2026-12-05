@@ -42,9 +42,9 @@ export default function About() {
         <h1 className={`absolute inset-x-0 top-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${broken ? 'text-deep' : 'text-brand/80'}`} style={{ fontSize: '21.5cqw', lineHeight: 0.85 }}>ABOUT US</h1>
         {!broken && (
           <img src={asset('pig-whole.png')} alt="Piggy bank — click to break it" onClick={smash} draggable={false}
-            className={`absolute ${hit ? 'pig-shake' : ''}`} style={{ left: '1.4cqw', top: '1.4cqw', width: '110.4cqw', maxWidth: 'none' }} />)}
+            className={`absolute ${hit ? 'pig-shake' : ''}`} style={{ left: '1.4cqw', top: '1.4cqw', width: '220cqw', maxWidth: 'none' }} />)}
         {broken && (<>
-          <img src={asset('pig-broken.png')} alt="" draggable={false} className="pig-burst absolute" style={{ left: '-1cqw', top: '0.3cqw', width: '114.4cqw', maxWidth: 'none' }} />
+          <img src={asset('pig-broken.png')} alt="" draggable={false} className="pig-burst absolute" style={{ left: '-1cqw', top: '0.3cqw', width: '220cqw', maxWidth: 'none' }} />
           <div className="about-rise absolute text-center" style={{ left: '40cqw', top: '19cqw', width: '56cqw', animationDelay: '.35s' }}>
             <h2 className="font-head text-deep" style={f(3.4)}>Keep the Tradition. Lose the Risk.</h2>
             <p className="mt-[1.4cqw] text-center font-hand leading-snug" style={f(2.1)}>As Filipinos, we know the power of <i>paluwagan</i>. Pooling weekly or monthly contributions with a group is one of the best ways to reach your financial goals faster. We also know the biggest headache: <i>takbuhan</i>—when someone takes their payout early and stops contributing.</p>
