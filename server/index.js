@@ -561,6 +561,20 @@ app.patch('/api/admin/users/:id', ...admin(async (req, res) => {
   await audit(req, req.body.disabled ? 'user.disable' : 'user.enable', 'user', p.id, { email: p.email });
   res.json({ ok: true });
 }));
+app.delete('/api/admin/users/:id', ...admin(async (req, res) => {
+  if (req.params.id === req.user.id) throw httpErr(400, "You can't delete your own account.");
+  const p = must(await db.from('profiles').select('id,email,role').eq('id', req.params.id).maybeSingle());
+  if (!p) throw httpErr(404, 'User not found.');
+  if (p.role === 'admin') {      // the oldest admin is the main admin and can never be deleted
+    const first = must(await db.from('profiles').select('id').eq('role', 'admin').order('created_at', { ascending: true }).limit(1));
+    if (first[0]?.id === p.id) throw httpErr(403, 'The main admin account cannot be deleted.');
+  }
+  if ((await lobbiesByIds(await myLobbyIds(p.id), 'open')).some((l) => l.started || l.depositing)) throw httpErr(409, 'This user is in a match that is running. Finish or delete that lobby first.');
+  const { error } = await db.auth.admin.deleteUser(p.id);   // profile, memberships and payments go with it
+  if (error) throw httpErr(500, error.message);
+  await audit(req, 'user.delete', 'user', p.id, { email: p.email });
+  res.json({ ok: true });
+}));
 // "+" in the admin navbar: signs the new admin up (Supabase emails them a verification link), then grants the role.
 app.post('/api/admin/admins', ...admin(async (req, res) => {
   const { firstName, lastName, email, password, confirmPassword, gender, birthdate, address, city, phone } = req.body;

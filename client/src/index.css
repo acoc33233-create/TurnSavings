@@ -44,3 +44,6 @@ html { scroll-behavior: smooth; }
 /* Homepage page 2 (lobby list): continues the purple at the bottom of the hero, fades to white, then back to purple */
 .lobby-bg { background: linear-gradient(180deg, var(--page-end) 0%, var(--page-pale) 22%, #fff 38%, var(--page-soft) 70%, var(--page-end) 100%); }
 .footer-bg { background: linear-gradient(180deg, #B98BD0 0%, #6E4286 30%, #4A2557 65%, #43224F 100%); }
+/* Dark purple tint for every popup: covers the whole page (navbar, bottom bar, edges), and the page behind can't scroll */
+body:has(.modal-dim)::before { content: ''; position: fixed; inset: -100vh -100vw; z-index: 59; background: rgb(var(--c-ink) / .92); pointer-events: none; }
+body:has(.modal-dim) { overflow: hidden; }

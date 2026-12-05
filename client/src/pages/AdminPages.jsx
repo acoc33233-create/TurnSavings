@@ -27,6 +27,10 @@ export function ManageUsers() {
     if (!u.disabled && !window.confirm(`Disable ${u.name}? They won't be able to log in.`)) return;
     try { await api(`/admin/users/${u.id}`, { method: 'PATCH', body: { disabled: !u.disabled } }); load(); } catch (e) { setErr(e.message); }
   };
+  const remove = async (u) => {
+  if (!window.confirm(`Delete ${u.name} (${u.email})? This permanently removes the account and cannot be undone.`)) return;
+  try { await api(`/admin/users/${u.id}`, { method: 'DELETE' }); load(); } catch (e) { setErr(e.message); }
+};
   return (
     <Page title="Manage Users" right={<Search value={q} onChange={setQ} ph="Search name or email" />}>
       <Err msg={err} />
@@ -35,8 +39,9 @@ export function ManageUsers() {
           <tr key={u.id}><td className="font-semibold">{u.name}</td><td>{u.email}</td><td className="capitalize">{u.role}</td>
             <td><span className={`rounded-full px-3 py-0.5 text-sm text-white ${u.disabled ? 'bg-red-700' : 'bg-brand'}`}>{u.disabled ? 'Disabled' : 'Active'}</span></td>
             <td>{new Date(u.createdAt).toLocaleDateString()}</td>
-            <td className="text-right">{u.id !== profile.id && <button onClick={() => toggle(u)} className="rounded-full border-2 border-brand px-4 py-1 hover:bg-brand/20">{u.disabled ? 'Enable' : 'Disable'}</button>}</td></tr>))}
-      </Table>
+<td className="space-x-2 text-right">{u.id !== profile.id && <>
+  <button onClick={() => toggle(u)} className="rounded-full border-2 border-brand px-4 py-1 hover:bg-brand/20">{u.disabled ? 'Enable' : 'Disable'}</button>
+  <button onClick={() => remove(u)} className="rounded-full bg-red-700 px-4 py-1 text-white hover:bg-red-800">Delete</button></>}</td></tr>))}      </Table>
     </Page>
   );
 }
