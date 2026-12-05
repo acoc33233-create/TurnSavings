@@ -10,6 +10,7 @@ import CurrentLobby from './pages/CurrentLobby';
 import Profile from './pages/Profile';
 import MatchView from './pages/MatchView';
 import Payment from './pages/Payment';
+import About from './pages/About';
 import AdminHome from './pages/AdminHome';
 import AdminLobbies from './pages/AdminLobbies';
 import { AddAdmin, AuditLog, ManageLobbies, ManageUsers } from './pages/AdminPages';
@@ -47,6 +48,7 @@ export default function App() {
       <Route path="/lobby" element={page(<CurrentLobby />, { role: 'user' })} />
       <Route path="/lobbies/new" element={page(<CreateLobby />)} />
       <Route path="/match/:id" element={page(<MatchView />)} />
+            <Route path="/about" element={page(<About />)} />
       <Route path="/profile" element={page(<Profile />)} />
 
       <Route path="/admin" element={page(<AdminHome />, { wide: true, role: 'admin' })} />

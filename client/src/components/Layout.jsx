@@ -52,7 +52,7 @@ export default function Layout({ children, wide }) {
         <nav className="relative flex items-center gap-4">
           {admin && <Link to="/admin/new" aria-label="Add another admin" title="Add another admin"><Icon d="M12 8v8M8 12h8M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" /></Link>}
           <Link to={admin ? '/admin/lobbies' : '/home#lobbies'} aria-label="Search lobbies"><Icon d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zm6 .5 4.5 4.5" /></Link>
-          <Link to="/" aria-label="About"><Icon d="M12 11v6m0-10h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" /></Link>
+          <Link to="/about" aria-label="About"><Icon d="M12 11v6m0-10h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" /></Link>
           <button onClick={() => setMenu(!menu)} aria-label="Account menu"><Avatar size="h-10 w-10" src={profile?.avatarUrl} /></button>
           {menu && (
             <div className="glass absolute right-0 top-14 w-44 rounded-2xl p-2">
