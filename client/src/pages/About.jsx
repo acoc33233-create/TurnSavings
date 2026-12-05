@@ -51,18 +51,18 @@ export default function About() {
       }}
     >
       <div
-        className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[6cqw]"
+        className="mx-auto w-[calc(100vw-2rem)] max-w-[1440px] pb-[7cqw]"
         style={{ containerType: 'inline-size' }}
       >
         <style>{CSS}</style>
 
         {/* Hero Stage */}
-        <div className="relative" style={{ height: '62cqw' }}>
+        <div className="relative" style={{ height: '64cqw' }}>
           <h1
             className={`pointer-events-none absolute inset-x-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${
               broken ? 'text-deep' : 'text-brand/80'
             }`}
-            style={{ top: '1.5cqw', fontSize: '20.5cqw', lineHeight: 0.85 }}
+            style={{ top: '1cqw', fontSize: '23cqw', lineHeight: 0.85 }}
           >
             ABOUT US
           </h1>
@@ -75,9 +75,9 @@ export default function About() {
               draggable={false}
               className={`absolute cursor-none ${hit ? 'pig-shake' : ''}`}
               style={{
-                left: '14.5cqw',
-                top: '11cqw',
-                width: '74cqw',
+                left: '26cqw',
+                top: '13.5cqw',
+                width: '48cqw',
                 maxWidth: 'none',
               }}
             />
@@ -87,7 +87,7 @@ export default function About() {
             <>
               <div
                 className="pointer-events-none absolute inset-x-0 flex justify-center"
-                style={{ top: '4.5cqw' }}
+                style={{ top: '5cqw' }}
               >
                 <img
                   src={asset('pig-broken.png')}
@@ -95,7 +95,7 @@ export default function About() {
                   draggable={false}
                   className="pig-burst"
                   style={{
-                    width: '91cqw',
+                    width: '94cqw',
                     maxWidth: 'none',
                   }}
                 />
@@ -105,30 +105,30 @@ export default function About() {
                 className="about-rise relative z-10 text-center"
                 style={{
                   marginLeft: '41cqw',
-                  paddingTop: '20.5cqw',
+                  paddingTop: '22.5cqw',
                   width: '46cqw',
                   animationDelay: '.35s',
                 }}
               >
                 <h2
                   className="font-head leading-[1.05] text-deep"
-                  style={f(2.2)}
+                  style={f(2.35)}
                 >
                   Keep the Tradition. Lose the Risk.
                 </h2>
                 <p
-                  className="mt-[0.75cqw] text-center font-hand leading-[1.24] text-deep/90"
-                  style={f(1.42)}
+                  className="mt-[0.8cqw] text-center font-hand leading-[1.24] text-deep/90"
+                  style={f(1.52)}
                 >
                   As Filipinos, we know the power of <i>paluwagan</i>. Pooling
                   weekly or monthly contributions with a group is one of the best
                   ways to reach your financial goals faster. We also know the
-                  biggest headache: <i>takbuhan</i>—when someone takes their
-                  payout early and stops contributing.
+                  biggest headache: <i>takbuhan</i>—when someone takes their payout
+                  early and stops contributing.
                 </p>
                 <p
-                  className="mt-[0.85cqw] font-bold leading-[1.12] text-deep"
-                  style={f(1.32)}
+                  className="mt-[0.9cqw] font-bold leading-[1.12] text-deep"
+                  style={f(1.42)}
                 >
                   by: Ralph Yan
                   <br />
@@ -145,7 +145,7 @@ export default function About() {
           style={{
             width: '93cqw',
             gap: '2.4cqw',
-            height: '25.5cqw',
+            height: '26.5cqw',
           }}
         >
           <section
@@ -157,7 +157,7 @@ export default function About() {
             }}
           >
             {!broken ? (
-              <p className="text-center font-head text-deep" style={f(2.4)}>
+              <p className="text-center font-head text-deep" style={f(2.6)}>
                 click the pig to
                 <br />
                 reveal
@@ -166,14 +166,14 @@ export default function About() {
               <div className="about-rise" style={{ animationDelay: '.6s' }}>
                 <h3
                   className="text-center font-head text-deep"
-                  style={f(2.35)}
+                  style={f(2.45)}
                 >
                   AND THIS WEBSITE
                 </h3>
                 <ul
                   className="list-disc leading-[1.26] text-deep"
                   style={{
-                    ...f(1.2),
+                    ...f(1.26),
                     margin: '0.7cqw 0 0.7cqw',
                     paddingLeft: '1.8cqw',
                   }}
@@ -195,7 +195,7 @@ export default function About() {
                 </ul>
                 <h3
                   className="text-center font-head text-deep"
-                  style={f(2.35)}
+                  style={f(2.45)}
                 >
                   SOLVES IT BY:
                 </h3>
@@ -234,7 +234,7 @@ export default function About() {
             style={{
               left: pos.x,
               top: pos.y,
-              width: '285px',
+              width: '28cqw',
               transformOrigin: '85% 90%',
               ...(hit ? {} : { transform: 'translate(-28%,-26%)' }),
             }}
