@@ -46,7 +46,7 @@ export default function Layout({ children, wide }) {
     return () => window.removeEventListener('lobby-changed', load);
   }, [admin]);
   return (
-    <div data-theme={admin ? 'admin' : undefined} className={`text-deep ${wide ? '' : 'page-bg pb-36'}`}>
+    <div data-theme={admin ? 'admin' : undefined} className={`flex min-h-screen flex-col text-deep ${wide ? '' : `page-bg ${admin ? 'pb-36' : ''}`}`}>
       <header className="glass fixed left-1/2 top-5 z-50 flex w-[calc(100%-2rem)] max-w-page -translate-x-1/2 items-center justify-between rounded-full px-8 py-3">
         <Link to={admin ? '/admin' : '/home'} className="font-display text-4xl tracking-tight text-brand">TurnSavings</Link>
         <nav className="relative flex items-center gap-4">
@@ -62,7 +62,7 @@ export default function Layout({ children, wide }) {
           )}
         </nav>
       </header>
-      <main className={wide ? '' : 'mx-auto max-w-6xl px-4 pt-36'}>{children}</main>
+      <main className={`flex-1 ${wide ? '' : 'mx-auto w-full max-w-6xl px-4 pt-36'}`}>{children}</main>
 
       {/* Bottom bar: hidden on the create-lobby page (and the current-lobby page for members) */}
       {admin && pathname !== '/lobbies/new' && (
