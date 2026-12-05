@@ -4,6 +4,7 @@ import { api, logout } from '../api';
 import { useAuth } from '../auth';
 import { showNotice } from '../lib';
 import Footer from './Footer';
+
 const Icon = ({ d }) => (
   <svg viewBox="0 0 24 24" className="h-8 w-8 fill-none stroke-brand" strokeWidth="2.5" strokeLinecap="round"><path d={d} /></svg>
 );
@@ -22,7 +23,7 @@ function Notice() {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/50 p-4" onClick={() => setN(null)}>
       <div role="alertdialog" aria-label={n.msg} onClick={(e) => e.stopPropagation()} className="glass max-w-sm rounded-[2rem] !bg-white/85 p-8 text-center">
-        <p className="text-5xl">{n.ok ? 'SUCCESS' : 'FAIL'}</p><p className="mt-3 text-xl text-deep">{n.msg}</p>
+        <p className="text-5xl">{n.ok ? '✅' : '🚫'}</p><p className="mt-3 text-xl text-deep">{n.msg}</p>
         <button autoFocus onClick={() => setN(null)} className="btn mt-5">OK</button></div>
     </div>
   );
@@ -46,7 +47,7 @@ export default function Layout({ children, wide }) {
     return () => window.removeEventListener('lobby-changed', load);
   }, [admin]);
   return (
-    <div data-theme={admin ? 'admin' : undefined} className={`flex min-h-screen flex-col text-deep ${wide ? '' : `page-bg ${admin ? 'pb-36' : ''}`}`}>
+    <div data-theme={admin ? 'admin' : undefined} className="flex min-h-screen flex-col text-deep">
       <header className="glass fixed left-1/2 top-5 z-50 flex w-[calc(100%-2rem)] max-w-page -translate-x-1/2 items-center justify-between rounded-full px-8 py-3">
         <Link to={admin ? '/admin' : '/home'} className="font-display text-4xl tracking-tight text-brand">TurnSavings</Link>
         <nav className="relative flex items-center gap-4">
@@ -62,7 +63,11 @@ export default function Layout({ children, wide }) {
           )}
         </nav>
       </header>
-      <main className={`flex-1 ${wide ? '' : 'mx-auto w-full max-w-6xl px-4 pt-36'}`}>{children}</main>
+
+      {/* The gradient only covers the content; the footer below is its own last section */}
+      <div className={`flex-1 ${wide ? '' : `page-bg !min-h-0 ${admin ? 'pb-36' : 'pb-20'}`}`}>
+        <main className={wide ? '' : 'mx-auto max-w-6xl px-4 pt-36'}>{children}</main>
+      </div>
 
       {/* Bottom bar: hidden on the create-lobby page (and the current-lobby page for members) */}
       {admin && pathname !== '/lobbies/new' && (
@@ -76,13 +81,13 @@ export default function Layout({ children, wide }) {
           {inLobby || hasRecap
             ? <Link to="/lobby" className="rounded-full bg-brand px-8 py-4 font-semibold text-white hover:bg-deep">VIEW CURRENT LOBBY</Link>
             : <Link to="/home#lobbies" className="rounded-full bg-brand px-8 py-4 font-semibold text-white hover:bg-deep">JOIN A LOBBY</Link>}
-          {!<Link to="/lobbies/new" onClick={(e) => { if (inLobby) { e.preventDefault(); showNotice("You can't create a lobby. You're already in a lobby."); } }}
+          {!(inLobby || hasRecap) && <Link to="/lobbies/new" onClick={(e) => { if (inLobby) { e.preventDefault(); showNotice("You can't create a lobby. You're already in a lobby."); } }}
             className="flex items-center gap-3 rounded-full bg-white/90 px-8 py-4 font-semibold text-brand">
             CREATE LOBBY <span className="text-3xl leading-none">⊕</span></Link>}
         </div>
       )}
       <Notice />
-            {!wide && !admin && <Footer />}
+      {!wide && !admin && <Footer />}
     </div>
   );
 }
