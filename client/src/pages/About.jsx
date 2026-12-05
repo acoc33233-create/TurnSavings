@@ -47,10 +47,10 @@ export default function About() {
   // SIZING CONTROLS — Adjust these numbers to enlarge or shrink elements
   // =========================================================================
   const SIZE = {
-    containerMaxWidth: '1100px', // Overall stage width (try '1060px' or '1140px' for bigger)
+    containerMaxWidth: '980px', // Overall stage width (try '1060px' or '1140px' for bigger)
     heroHeight: '58cqw', // Height of the ABOUT US + pig area
     titleFont: 20.5, // "ABOUT US" font size in cqw
-    wholePigWidth: 72, // Whole pig width in cqw
+    wholePigWidth: 90, // Whole pig width in cqw
     wholePigTop: 8.5, // Whole pig vertical offset in cqw
     wholePigLeft: 14, // Whole pig horizontal offset in cqw
     brokenPigWidth: 94, // Broken pig width in cqw
