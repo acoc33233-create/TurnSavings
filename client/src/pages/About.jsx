@@ -45,183 +45,202 @@ export default function About() {
 
   return (
     <div
-      className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[5.5cqw]"
-      style={{ containerType: 'inline-size' }}
+      className="min-h-screen w-full"
+      style={{
+        background: 'linear-gradient(180deg, #FFFFFF 16%, #BB8ED1 76%)',
+      }}
     >
-      <style>{CSS}</style>
+      <div
+        className="mx-auto w-[calc(100vw-2rem)] max-w-[920px] pb-[6cqw]"
+        style={{ containerType: 'inline-size' }}
+      >
+        <style>{CSS}</style>
 
-      {/* Hero Stage */}
-      <div className="relative" style={{ height: '55cqw' }}>
-        <h1
-          className={`pointer-events-none absolute inset-x-0 top-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${
-            broken ? 'text-deep' : 'text-brand/80'
-          }`}
-          style={{ fontSize: '18.5cqw', lineHeight: 0.86 }}
-        >
-          ABOUT US
-        </h1>
+        {/* Hero Stage */}
+        <div className="relative" style={{ height: '62cqw' }}>
+          <h1
+            className={`pointer-events-none absolute inset-x-0 select-none whitespace-nowrap text-center font-head transition-colors duration-700 ${
+              broken ? 'text-deep' : 'text-brand/80'
+            }`}
+            style={{ top: '1.5cqw', fontSize: '20.5cqw', lineHeight: 0.85 }}
+          >
+            ABOUT US
+          </h1>
 
-        {!broken && (
-          <img
-            src={asset('pig-whole.png')}
-            alt="Piggy bank — click to break it"
-            onClick={smash}
-            draggable={false}
-            className={`absolute cursor-none ${hit ? 'pig-shake' : ''}`}
-            style={{
-              left: '17.5cqw',
-              top: '7.5cqw',
-              width: '65cqw',
-              maxWidth: 'none',
-            }}
-          />
-        )}
-
-        {broken && (
-          <>
+          {!broken && (
             <img
-              src={asset('pig-broken.png')}
-              alt=""
+              src={asset('pig-whole.png')}
+              alt="Piggy bank — click to break it"
+              onClick={smash}
               draggable={false}
-              className="pig-burst pointer-events-none absolute"
+              className={`absolute cursor-none ${hit ? 'pig-shake' : ''}`}
               style={{
-                left: '2.5cqw',
-                top: '2.2cqw',
-                width: '91cqw',
+                left: '14.5cqw',
+                top: '11cqw',
+                width: '74cqw',
                 maxWidth: 'none',
               }}
             />
+          )}
 
-            <div
-              className="about-rise relative z-10 text-center"
-              style={{
-                marginLeft: '39.5cqw',
-                paddingTop: '18.6cqw',
-                width: '46cqw',
-                animationDelay: '.35s',
-              }}
-            >
-              <h2 className="font-head leading-[1.05] text-deep" style={f(2.2)}>
-                Keep the Tradition. Lose the Risk.
-              </h2>
-              <p
-                className="mt-[0.75cqw] text-center font-hand leading-[1.24] text-deep/90"
-                style={f(1.42)}
+          {broken && (
+            <>
+              <div
+                className="pointer-events-none absolute inset-x-0 flex justify-center"
+                style={{ top: '4.5cqw' }}
               >
-                As Filipinos, we know the power of <i>paluwagan</i>. Pooling
-                weekly or monthly contributions with a group is one of the best
-                ways to reach your financial goals faster. We also know the
-                biggest headache: <i>takbuhan</i>—when someone takes their payout
-                early and stops contributing.
-              </p>
-              <p
-                className="mt-[0.85cqw] font-bold leading-[1.12] text-deep"
-                style={f(1.32)}
-              >
-                by: Ralph Yan
-                <br />
-                BSIT-3A
-              </p>
-            </div>
-          </>
-        )}
-      </div>
+                <img
+                  src={asset('pig-broken.png')}
+                  alt=""
+                  draggable={false}
+                  className="pig-burst"
+                  style={{
+                    width: '91cqw',
+                    maxWidth: 'none',
+                  }}
+                />
+              </div>
 
-      {/* Bottom Cards Grid */}
-      <div
-        className="mx-auto grid grid-cols-2"
-        style={{
-          width: '93cqw',
-          gap: '2.4cqw',
-          height: '25.5cqw',
-        }}
-      >
-        <section
-          className="flex flex-col justify-center overflow-hidden border-brand/70 bg-white/55"
-          style={{
-            borderWidth: '0.35cqw',
-            borderRadius: '2.6cqw',
-            padding: '1.6cqw 2.4cqw',
-          }}
-        >
-          {!broken ? (
-            <p className="text-center font-head text-deep" style={f(2.4)}>
-              click the pig to
-              <br />
-              reveal
-            </p>
-          ) : (
-            <div className="about-rise" style={{ animationDelay: '.6s' }}>
-              <h3 className="text-center font-head text-deep" style={f(2.35)}>
-                AND THIS WEBSITE
-              </h3>
-              <ul
-                className="list-disc leading-[1.26] text-deep"
+              <div
+                className="about-rise relative z-10 text-center"
                 style={{
-                  ...f(1.2),
-                  margin: '0.7cqw 0 0.7cqw',
-                  paddingLeft: '1.8cqw',
+                  marginLeft: '41cqw',
+                  paddingTop: '20.5cqw',
+                  width: '46cqw',
+                  animationDelay: '.35s',
                 }}
               >
-                <li>
-                  <b>Join or Create:</b> Hop into a public lobby that matches
-                  your budget, or start your own.
-                </li>
-                <li>
-                  <b>Locked-In Commitment:</b> Lobbies lock automatically once
-                  full or started by the creator—no sudden changes mid-cycle.
-                </li>
-                <li>
-                  <b>Guaranteed Accountability:</b> Every member puts down a
-                  security deposit before the match. We hold onto it until the
-                  full rotation is finished, ensuring everyone pays their fair
-                  share until the very last payout.
-                </li>
-              </ul>
-              <h3 className="text-center font-head text-deep" style={f(2.35)}>
-                SOLVES IT BY:
-              </h3>
-            </div>
+                <h2
+                  className="font-head leading-[1.05] text-deep"
+                  style={f(2.2)}
+                >
+                  Keep the Tradition. Lose the Risk.
+                </h2>
+                <p
+                  className="mt-[0.75cqw] text-center font-hand leading-[1.24] text-deep/90"
+                  style={f(1.42)}
+                >
+                  As Filipinos, we know the power of <i>paluwagan</i>. Pooling
+                  weekly or monthly contributions with a group is one of the best
+                  ways to reach your financial goals faster. We also know the
+                  biggest headache: <i>takbuhan</i>—when someone takes their
+                  payout early and stops contributing.
+                </p>
+                <p
+                  className="mt-[0.85cqw] font-bold leading-[1.12] text-deep"
+                  style={f(1.32)}
+                >
+                  by: Ralph Yan
+                  <br />
+                  BSIT-3A
+                </p>
+              </div>
+            </>
           )}
-        </section>
+        </div>
 
-        <section
-          className="overflow-hidden border-brand/70 bg-white/55"
+        {/* Bottom Cards Grid */}
+        <div
+          className="mx-auto grid grid-cols-2"
           style={{
-            borderWidth: '0.35cqw',
-            borderRadius: '2.6cqw',
+            width: '93cqw',
+            gap: '2.4cqw',
+            height: '25.5cqw',
           }}
         >
-          {broken && (
-            <img
-              src={asset('piggy-bank.png')}
-              alt="Hand dropping a coin into a piggy bank"
-              className="about-rise h-full w-full object-cover"
-              style={{ animationDelay: '.8s' }}
-            />
-          )}
-        </section>
-      </div>
+          <section
+            className="flex flex-col justify-center overflow-hidden border-brand/70 bg-white/55"
+            style={{
+              borderWidth: '0.35cqw',
+              borderRadius: '2.6cqw',
+              padding: '1.6cqw 2.4cqw',
+            }}
+          >
+            {!broken ? (
+              <p className="text-center font-head text-deep" style={f(2.4)}>
+                click the pig to
+                <br />
+                reveal
+              </p>
+            ) : (
+              <div className="about-rise" style={{ animationDelay: '.6s' }}>
+                <h3
+                  className="text-center font-head text-deep"
+                  style={f(2.35)}
+                >
+                  AND THIS WEBSITE
+                </h3>
+                <ul
+                  className="list-disc leading-[1.26] text-deep"
+                  style={{
+                    ...f(1.2),
+                    margin: '0.7cqw 0 0.7cqw',
+                    paddingLeft: '1.8cqw',
+                  }}
+                >
+                  <li>
+                    <b>Join or Create:</b> Hop into a public lobby that matches
+                    your budget, or start your own.
+                  </li>
+                  <li>
+                    <b>Locked-In Commitment:</b> Lobbies lock automatically once
+                    full or started by the creator—no sudden changes mid-cycle.
+                  </li>
+                  <li>
+                    <b>Guaranteed Accountability:</b> Every member puts down a
+                    security deposit before the match. We hold onto it until the
+                    full rotation is finished, ensuring everyone pays their fair
+                    share until the very last payout.
+                  </li>
+                </ul>
+                <h3
+                  className="text-center font-head text-deep"
+                  style={f(2.35)}
+                >
+                  SOLVES IT BY:
+                </h3>
+              </div>
+            )}
+          </section>
 
-      {/* Custom Hammer Cursor */}
-      {!broken && pos && (
-        <img
-          ref={hammer}
-          src={asset('hammer.png')}
-          alt=""
-          draggable={false}
-          className={`pointer-events-none fixed left-0 top-0 z-[100] ${
-            hit ? 'hammer-swing' : ''
-          }`}
-          style={{
-            left: pos.x,
-            top: pos.y,
-            width: '240px',
-            transformOrigin: '85% 90%',
-            ...(hit ? {} : { transform: 'translate(-28%,-26%)' }),
-          }}
-        />
-      )}
+          <section
+            className="overflow-hidden border-brand/70 bg-white/55"
+            style={{
+              borderWidth: '0.35cqw',
+              borderRadius: '2.6cqw',
+            }}
+          >
+            {broken && (
+              <img
+                src={asset('piggy-bank.png')}
+                alt="Hand dropping a coin into a piggy bank"
+                className="about-rise h-full w-full object-cover"
+                style={{ animationDelay: '.8s' }}
+              />
+            )}
+          </section>
+        </div>
+
+        {/* Custom Hammer Cursor */}
+        {!broken && pos && (
+          <img
+            ref={hammer}
+            src={asset('hammer.png')}
+            alt=""
+            draggable={false}
+            className={`pointer-events-none fixed left-0 top-0 z-[100] ${
+              hit ? 'hammer-swing' : ''
+            }`}
+            style={{
+              left: pos.x,
+              top: pos.y,
+              width: '285px',
+              transformOrigin: '85% 90%',
+              ...(hit ? {} : { transform: 'translate(-28%,-26%)' }),
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }
