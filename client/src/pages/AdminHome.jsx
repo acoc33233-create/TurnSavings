@@ -55,7 +55,7 @@ export default function AdminHome() {
           </div>
           {/* right lens: finished paluwagan */}
           <div className="absolute flex items-center justify-between text-white"
-            style={{ left: pc(1040 - BOX.x, BOX.w), width: pc(300, BOX.w), top: pc(520 - BOX.y, BOX.h), height: pc(160, BOX.h), ...fade }}>
+            style={{ left: pc(1040 - BOX.x, BOX.w), width: pc(300, BOX.w), top: pc(500 - BOX.y, BOX.h), height: pc(160, BOX.h), ...fade }}>
             <p className="text-center font-hand leading-tight" style={{ fontSize: 'clamp(7px, 2.5cqw, 22px)' }}>FINISHED<br />PALUWAGAN:</p>
             <div className="relative aspect-square h-full"><Ring done={stats?.finishedRooms || 0} total={stats?.totalRooms || 0} />
               <span className="absolute inset-0 flex items-center justify-center text-center font-hand leading-tight" style={{ fontSize: 'clamp(7px, 2cqw, 18px)' }}>
@@ -63,12 +63,7 @@ export default function AdminHome() {
           </div>
         </div>
       </div>
-      <div className="absolute -bottom-2 -right-0 w-40 md:w-[22vw]">
-        <img src={asset('money.png')} alt="" className="w-full" />
-        <div className="absolute inset-0 flex -rotate-[8deg] flex-col items-center justify-center pt-4 text-black">
-          <span className="absolute left-[27%] top-[35%] font-head text-5xl md:text-[7vw] md:leading-none">{String(stats?.finishedRooms ?? 0).padStart(2, '0')}</span>
-          <span className="absolute left-[27%] top-[70%] text-[9px] font-black md:text-sm">PALUWAGAN DONE</span></div>
-      </div>
+      
     </section>
   );
 }
