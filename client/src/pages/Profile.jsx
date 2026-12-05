@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { Avatar } from '../components/Layout';
 import { Shell } from '../components/LobbyAdminModals';
-import { bannerStyle, resizeImage } from '../lib';
+import { PROVINCES, bannerStyle, resizeImage } from '../lib';
 import { downloadHistoryReport, downloadLobbyReport } from '../report';
 
 // "Edit profile": same fields as sign-up (the email can't be changed here).
@@ -45,8 +45,8 @@ function EditProfileModal({ me, onClose, onSaved }) {
           <input className="field !py-2" type="tel" placeholder="Phone" aria-label="Phone" value={f.phone} onChange={set('phone')} />
         </div>
         <input className="field !py-2" placeholder="Full address" aria-label="Address" value={f.address} onChange={set('address')} />
-        <select className="field !py-2" aria-label="City" value={f.city} onChange={set('city')}><option value="">City</option>
-          {[...new Set(['Obando', 'Malolos', 'Quezon City', 'Caloocan', f.city].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select>
+        <select className="field !py-2" aria-label="Province" value={f.city} onChange={set('city')}><option value="">Province</option>
+  {[...new Set([...PROVINCES, f.city].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}</select>
         {err && <p role="alert" className="text-red-700">{err}</p>}
         <div className="flex justify-end gap-3 pt-2"><button type="button" onClick={onClose} className="rounded-full border-2 border-brand px-6 py-2">Cancel</button>
           <button disabled={busy} className="btn !py-2 disabled:opacity-60">{busy ? 'Saving…' : 'Save changes'}</button></div>

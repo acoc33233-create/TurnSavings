@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { asset, resizeImage } from '../lib';
+import { PROVINCES, asset, resizeImage } from '../lib';
 
 const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}login`; // must be in Supabase > Auth > URL Configuration > Redirect URLs
 const goHome = (p) => (p.role === 'admin' ? '/admin' : '/home');
@@ -144,7 +144,7 @@ export function Signup() {
           <H>Contact Information</H>
           {I('address', 'Enter your full address', 'text', 'street-address')}
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <select className="field !border-gray-500 !bg-white" aria-label="City" value={f.city} onChange={set('city')}><option value="">City</option><option>Obando</option><option>Malolos</option><option>Quezon City</option><option>Caloocan</option></select>
+<select className="field !border-gray-500 !bg-white" aria-label="Province" value={f.city} onChange={set('city')}><option value="">Province</option>{PROVINCES.map((c) => <option key={c}>{c}</option>)}</select>
             {I('phone', '09XX XXX XXXX', 'tel', 'tel')}
           </div>
           <H>Account Information</H>

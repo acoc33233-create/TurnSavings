@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, logout } from '../api';
 import { useAuth } from '../auth';
 import { showNotice } from '../lib';
-
+import Footer from './Footer';
 const Icon = ({ d }) => (
   <svg viewBox="0 0 24 24" className="h-8 w-8 fill-none stroke-brand" strokeWidth="2.5" strokeLinecap="round"><path d={d} /></svg>
 );
@@ -76,17 +76,13 @@ export default function Layout({ children, wide }) {
           {inLobby || hasRecap
             ? <Link to="/lobby" className="rounded-full bg-brand px-8 py-4 font-semibold text-white hover:bg-deep">VIEW CURRENT LOBBY</Link>
             : <Link to="/home#lobbies" className="rounded-full bg-brand px-8 py-4 font-semibold text-white hover:bg-deep">JOIN A LOBBY</Link>}
-          <Link to="/lobbies/new" onClick={(e) => { if (inLobby) { e.preventDefault(); showNotice("You can't create a lobby. You're already in a lobby."); } }}
+          {!<Link to="/lobbies/new" onClick={(e) => { if (inLobby) { e.preventDefault(); showNotice("You can't create a lobby. You're already in a lobby."); } }}
             className="flex items-center gap-3 rounded-full bg-white/90 px-8 py-4 font-semibold text-brand">
-            CREATE LOBBY <span className="text-3xl leading-none">⊕</span></Link>
+            CREATE LOBBY <span className="text-3xl leading-none">⊕</span></Link>}
         </div>
       )}
       <Notice />
-      {!wide && !admin && (
-        <footer className="mx-auto px-4 pb-32 pt-16 text-center text-sm text-deep">
-          <div className="mb-2 flex justify-center gap-6"><Link to="/">Landing</Link><Link to="/login">Login</Link><Link to="/signup">Sign up</Link><Link to="/home">Homepage</Link></div>
-          © {new Date().getFullYear()} TurnSavings. Save together, one turn at a time.
-        </footer>)}
+            {!wide && !admin && <Footer />}
     </div>
   );
 }

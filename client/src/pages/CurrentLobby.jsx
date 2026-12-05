@@ -48,7 +48,7 @@ function Banner({ lobby, onAudit, onEdit }) {
         <p className="flex items-center gap-2"><Avatar src={lobby.creatorPicture} />{lobby.creator}
           <span className="ml-8">Members: {lobby.members.length}{waiting ? `/${lobby.max}` : ''}</span></p>
         <h1 className="my-2 font-head text-7xl">{lobby.name}</h1>
-        <p className="font-hand text-xl">Frequency: {lobby.frequency.toUpperCase()} &nbsp; Payment: {peso(lobby.payment)} &nbsp; Payout: {peso(lobby.payout)}</p>
+        <p className="font-hand text-lg">Frequency: {lobby.frequency.toUpperCase()} &nbsp;&nbsp; Payment: {peso(lobby.payment)} &nbsp;&nbsp; Payout: {peso(lobby.payout)}</p>
       </div>
       <div className="flex flex-col text-lg">
         <div className="flex justify-end gap-5 font-hand text-base">
@@ -176,7 +176,7 @@ function Recap({ lobby, me, onGone }) {
   const leave = async () => { onGone(); try { await api(`/lobbies/${lobby.id}/leave`, { method: 'POST' }); } catch { } nav('/home'); };
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-auto bg-ink/60 p-4">
-      <section role="dialog" aria-label="Paluwagan finished" style={bannerStyle(lobby)} className="grid h-[34rem] w-[72rem] max-w-none shrink-0 grid-cols-[1fr_1.1fr] gap-8 overflow-hidden rounded-[3rem] border-2 border-brand p-8 text-white">
+      <section role="dialog" aria-label="Paluwagan finished" style={bannerStyle(lobby)} className="grid h-[30rem] w-[78rem] max-w-none shrink-0 grid-cols-[1fr_1fr] gap-10 overflow-hidden rounded-[3rem] border-2 border-brand px-12 py-9 text-white">
         <div className="flex min-h-0 flex-col">
           <p className="flex items-center gap-3 text-lg"><Avatar size="h-12 w-12" src={lobby.creatorPicture} /><span className="truncate">{lobby.creator}</span><span className="ml-auto shrink-0 text-base">Room ID #{lobby.id}</span></p>
           <h2 className="my-3 line-clamp-2 break-words font-head text-6xl leading-tight">{lobby.name}</h2>
@@ -307,8 +307,7 @@ function Active({ lobby, me, setLobby, recap, onGone, reload }){
               : <div className="flex h-[236px] w-[236px] items-center justify-center bg-black/5 p-4 text-sm">{payErr || 'Preparing…'}</div>}
             <p className="text-2xl font-semibold">Turn #{payRound + 1} · {peso(lobby.payment)}</p>
             {payLate && <p className="text-sm font-semibold text-red-700">+ {peso(payLate.fee)} late fee ({payLate.days} day{payLate.days === 1 ? '' : 's'} late). Total {peso(lobby.payment + payLate.fee)}</p>}
-            <p className="text-sm">Scan this QR with your phone and press “Yes”. No login needed. It will show here automatically.</p>
-            {link && <a href={`${import.meta.env.BASE_URL}pay?t=${link}`} target="_blank" rel="noreferrer" className="text-sm underline">Or open it on this device</a>}</div>
+        </div>
           <div className="mt-6 flex justify-end gap-3"><button onClick={() => setDlg(null)} className="rounded-full border-2 border-brand px-6 py-2">Close</button></div>
         </Shell>)}
       {dlg === 'swap' && (

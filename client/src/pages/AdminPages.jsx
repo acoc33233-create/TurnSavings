@@ -3,7 +3,7 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { DeleteLobbyModal, EditLobbyModal } from '../components/LobbyAdminModals';
 import { downloadAuditReport } from '../report';
-
+import { PROVINCES } from '../lib';
 const Page = ({ title, children, right }) => (
   <div><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h1 className="font-head text-5xl text-deep">{title}</h1>{right}</div>{children}</div>
 );
@@ -105,7 +105,7 @@ export function AddAdmin() {
         <div className="grid gap-4 md:grid-cols-2">{I('firstName', 'First name')}{I('lastName', 'Last name')}{I('email', 'Email address', 'email')}{I('birthdate', 'Birthdate', 'date')}
           <select className="field" aria-label="Gender" value={f.gender} onChange={set('gender')}><option value="">Gender</option><option>Male</option><option>Female</option><option>Other</option></select>
           {I('phone', '09XX XXX XXXX', 'tel')}</div>
-        {I('address', 'Full address')}{I('city', 'City')}
+        {I('address', 'Full address')}<select className="field" aria-label="Province" value={f.city} onChange={set('city')}><option value="">Province</option>{PROVINCES.map((c) => <option key={c}>{c}</option>)}</select>
         <div className="grid gap-4 md:grid-cols-2">{I('password', 'Password (8+ characters)', 'password')}{I('confirmPassword', 'Confirm password', 'password')}</div>
         <Err msg={err} />{done && <p role="status" className="rounded-xl bg-brand/20 px-4 py-2">{done}</p>}
         <div className="flex justify-end gap-3"><button type="button" onClick={() => setF(empty)} className="rounded-full border-2 border-brand px-8 py-2">Clear</button><button className="btn !py-2">Create admin</button></div>
