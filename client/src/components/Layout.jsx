@@ -87,7 +87,6 @@ export default function Layout({ children, wide }) {
         </div>
       )}
       <Notice />
-      {!wide && !admin && <Footer />}
     </div>
   );
 }
